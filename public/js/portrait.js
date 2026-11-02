@@ -22,5 +22,5 @@ function preload(look) {
 export function portraitImg(mood = 'normal', traits = {}, label = '수습 PB 새봄') {
   const look = portraitLook(traits);
   preload(look);
-  return `<img class="portrait-img" src="${src(look, MOODS.includes(mood) ? mood : 'normal')}" alt="${label}" width="1100" height="1375">`;
+  return `<img class="portrait-img" src="${src(look, MOODS.includes(mood) ? mood : 'normal')}" alt="${label}" width="1200" height="1500">`;
 }
