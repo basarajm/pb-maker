@@ -1,0 +1,266 @@
+[
+  {
+    "id":"m1","name":"AI 실적 쇼크와 급등락","label":"현재 기준","basis":"news","asOf":"2026-11-02",
+    "summary":"수출은 사상 최대권인데 미국 빅테크 실적 실망으로 반도체가 급락했습니다. 일주일 사이 코스피가 6% 넘게 뛰었다가 3% 넘게 빠지는 장세입니다.",
+    "regime":{"risk":-0.5,"rates":"up","fx":"strong_krw","vol":"high"},
+    "sections":[
+      {"title":"국내외 주가지수","rows":[
+        {"label":"코스피","value":"5,730.74","change":"-3.48%","note":"10/28 +6.63%로 6,000 회복 후 이틀 하락. 10/30 매도 사이드카","basis":"news"},
+        {"label":"코스닥","value":"724.38","change":"-3.83%","basis":"news"},
+        {"label":"S&P 500","value":"7,580.07","change":"-1.82%","basis":"news"},
+        {"label":"나스닥 종합","value":"25,437.00","change":"-2.86%","note":"나스닥100 -3.46%","basis":"news"},
+        {"label":"필라델피아 반도체","value":"10,688.80","change":"-7.20%","note":"매체별로 -7.2~-8.2%로 집계가 다름","basis":"news"},
+        {"label":"다우","value":"51,770.31","change":"-1.09%","basis":"news"}
+      ]},
+      {"title":"환율 · 금리 · 스프레드","rows":[
+        {"label":"원/달러","value":"1,334.3원","change":"-2.5원","basis":"news"},
+        {"label":"국고채 3년","value":"3.715%","change":"-5.1bp","note":"주가 급락에 안전 선호, WGBI 자금 유입","basis":"news"},
+        {"label":"국고채 10년","value":"4.008%","change":"-7.3bp","basis":"news"},
+        {"label":"국고 10-3년 스프레드","value":"29.3bp","change":"-2.2bp","basis":"news"},
+        {"label":"미국채 10년","value":"약 5% 부근","change":"보합","note":"기술주 매도 때 일시적으로 5% 하회","basis":"news"},
+        {"label":"회사채 AA- 신용스프레드","value":"약 55bp","change":"소폭 확대","basis":"assumed"}
+      ]},
+      {"title":"원자재","rows":[
+        {"label":"브렌트유","value":"10월 고점 $117","change":"고점 후 하락","note":"중동 공급 차질 우려, 미·이란 외교 기대로 일부 되돌림","basis":"news"},
+        {"label":"금 (12월물)","value":"$4,031","change":"-0.5%","note":"10/29 기준","basis":"news"}
+      ]},
+      {"title":"실물 · 물가 · 심리","rows":[
+        {"label":"한국 10월 수출","value":"1,152.8억 달러","change":"+93.7% YoY","note":"반도체 564.4억 달러(+259.4%), 수출의 약 49%","basis":"news"},
+        {"label":"한국 무역수지","value":"+425억 달러","change":"2개월 연속 400억+","basis":"news"},
+        {"label":"한국 CPI (9월)","value":"+2.9% YoY","change":"2%대 복귀","basis":"news"},
+        {"label":"한국 PPI (9월)","value":"+7.7% YoY","change":"전월비 +0.2%","basis":"news"},
+        {"label":"소비자심리 CCSI (9월)","value":"106.6","change":"+2.1p","note":"1년 기대인플레 2.7%","basis":"news"},
+        {"label":"미국 CPI (9월)","value":"+3.7% YoY","change":"예상 상회","basis":"news"},
+        {"label":"중국 제조업 PMI (10월)","value":"49.3","change":"기준선 하회","basis":"news"}
+      ]},
+      {"title":"중앙은행","rows":[
+        {"label":"미국 Fed","value":"3.75~4.00% 동결","change":"10:2","note":"반대 2명은 25bp 인상 주장. 다음 회의 12/9","basis":"news"},
+        {"label":"한국은행","value":"3.00% 동결","change":"만장일치","note":"7·8월 연속 인상 후 숨 고르기, 추가 인상 여지. 다음 회의 11/26","basis":"news"}
+      ]}
+    ],
+    "movers":{"up":[{"name":"국고채 장기물","chg":"금리 하락","note":"안전 선호"}],"down":[{"name":"Intel","chg":"-28.58%","note":"4분기 가이던스 실망"},{"name":"AMD","chg":"-10%대","note":"AI 비용 우려"},{"name":"SK하이닉스","chg":"-7.08%","note":"1,418,000원"},{"name":"삼성전자","chg":"-3.02%","note":"225,000원"}]},
+    "themes":{"up":[{"name":"채권·방어주","note":"급락일 자금 이동"}],"down":[{"name":"AI 인프라·반도체","note":"실적으로 증명하라는 국면"}],"new":[{"name":"메모리+채권 혼합 ETF","note":"11/3 ACE 글로벌메모리반도체TOP3채권혼합액티브 상장 예정"},{"name":"단일종목 레버리지 ETF","note":"수급 왜곡 논쟁, 당사 제안 기준은 별도 검토"}]},
+    "issues":[
+      {"title":"미국 중간선거 (11/3)","detail":"증권가 일부는 선거 후 AI 투자 불확실성이 줄 것으로 기대하지만, 결과와 시장 반응은 불확실합니다."},
+      {"title":"AI 자금 조달 우려","detail":"아마존 현금 소진, 오픈AI 자금조달 목표 축소 보도가 AI 투자 지속성 논쟁을 키웠습니다."},
+      {"title":"중동 에너지 공급","detail":"공급 차질 우려로 유가가 급등했다가 미·이란 외교 기대에 일부 되돌렸습니다."},
+      {"title":"Fed 내 인상론","detail":"연내 인상 기대가 살아 있어 금리 하락에 베팅하기 어렵습니다."}
+    ],
+    "moves":{},
+    "tilts":{"semi":-0.3,"ai_tech":-0.3,"value":0.5,"dividend":0.6,"defensive":0.6,"short_bond":0.6,"cash_like":0.5,"corp_bond":0.5,"long_bond":0.1,"gold":0.3,"broad":0.2,"els":-0.2,"energy":0.2,"defense":0,"govt":0.4,"usd":-0.1,"financials":0.3},
+    "aiView":{
+      "summary":"펀더멘털은 강하지만 수급과 기대가 흔들리는 고변동 구간으로 봅니다. 방향을 맞히기보다 집중도와 자금 기간을 먼저 점검할 때입니다.",
+      "points":["한국 수출과 반도체 실적은 여전히 강하지만, 시장은 AI 투자 회수 가능성을 의심하기 시작했습니다.","Fed와 한은 모두 인상 가능성을 열어 두어 장기채를 공격적으로 늘리기는 이릅니다.","국고 3년 3.7%대는 이자 수입을 고정하려는 고객에게 의미 있는 수준입니다."],
+      "uncertainty":"중간선거와 12월 FOMC 결과에 따라 판단이 달라질 수 있고, 신용스프레드는 추정값입니다."
+    },
+    "sources":[
+      {"title":"코스피 마감 (네이트 뉴스)","url":"https://m.news.nate.com/view/20261030n24303"},
+      {"title":"채권 마감 (이투데이)","url":"https://www.etoday.co.kr/news/view/2642445"},
+      {"title":"11월 2일 증시 전망 (톱스타뉴스)","url":"https://www.topstarnews.net/news/articleView.html?idxno=16265785"},
+      {"title":"뉴욕증시 마감 (뉴시스)","url":"https://www.newsis.com/view/NISX20261031_0003849131"},
+      {"title":"October FOMC (Fox Business)","url":"https://www.foxbusiness.com/economy/federal-reserve-interest-rate-decision-october-28-2026"},
+      {"title":"10월 금통위 (한국금융신문)","url":"https://www.fntimes.com/html/view.php?ud=202610221201381124179ad43907_18"},
+      {"title":"10월 수출입 동향 (신아일보)","url":"https://www.shinailbo.co.kr/news/articleView.html?idxno=5078158"},
+      {"title":"9월 생산자물가 (글로벌이코노믹)","url":"https://www.g-enews.com/article/Finance/2026/10/202610210820566996bb91c46fcd_1"},
+      {"title":"9월 소비자물가 (SBS Biz)","url":"https://biz.sbs.co.kr/article/20000338001"},
+      {"title":"9월 소비자심리 (스트레이트뉴스)","url":"https://www.straightnews.co.kr/news/articleView.html?idxno=311859"},
+      {"title":"Newsquawk 11/2","url":"https://newsquawk.com/headlines/newsquawk-daily-asia-pac-opening-news---2nd-november-2026"},
+      {"title":"BlackRock Weekly Commentary","url":"https://www.blackrock.com/us/individual/insights/blackrock-investment-institute/weekly-commentary"},
+      {"title":"메모리 혼합 ETF 상장 (핀포인트뉴스)","url":"https://www.pinpointnews.co.kr/news/articleView.html?idxno=500364"}
+    ]
+  },
+  {
+    "id":"m2","name":"선거 후 AI 랠리 재개","label":"가상: 강세","basis":"hypothetical","asOf":"가정 시점 2026-12 초",
+    "summary":"중간선거 불확실성이 걷히고 메모리 가격 상승이 확인되며 반도체 주도 랠리가 재개된 상황을 가정합니다. 과열 신호도 함께 나타납니다.",
+    "regime":{"risk":1.5,"rates":"flat","fx":"strong_krw","vol":"mid"},
+    "sections":[
+      {"title":"국내외 주가지수","rows":[
+        {"label":"코스피","value":"6,650","change":"+16% (1개월)","note":"신고가, 개인 신용융자 잔고 급증","basis":"assumed"},
+        {"label":"코스닥","value":"810","change":"+12%","basis":"assumed"},
+        {"label":"S&P 500","value":"8,020","change":"+6%","basis":"assumed"},
+        {"label":"필라델피아 반도체","value":"12,900","change":"+21%","basis":"assumed"}
+      ]},
+      {"title":"환율 · 금리 · 스프레드","rows":[
+        {"label":"원/달러","value":"1,285원","change":"-49원","note":"외국인 순매수, 수출 네고","basis":"assumed"},
+        {"label":"국고채 3년","value":"3.85%","change":"+13bp","basis":"assumed"},
+        {"label":"국고채 10년","value":"4.20%","change":"+19bp","basis":"assumed"},
+        {"label":"국고 10-3년 스프레드","value":"35bp","change":"확대","basis":"assumed"},
+        {"label":"회사채 AA- 신용스프레드","value":"45bp","change":"축소","basis":"assumed"}
+      ]},
+      {"title":"원자재","rows":[
+        {"label":"브렌트유","value":"$92","change":"하락","basis":"assumed"},
+        {"label":"금","value":"$3,900","change":"-3%","basis":"assumed"}
+      ]},
+      {"title":"실물 · 물가 · 심리","rows":[
+        {"label":"한국 수출","value":"1,230억 달러","change":"연 1조 달러 돌파","basis":"assumed"},
+        {"label":"한국 CPI","value":"+2.8% YoY","change":"보합","basis":"assumed"},
+        {"label":"소비자심리 CCSI","value":"111","change":"상승","basis":"assumed"}
+      ]},
+      {"title":"중앙은행","rows":[
+        {"label":"미국 Fed","value":"12월 동결","change":"매파적","note":"내년 인상 가능성 유지","basis":"assumed"},
+        {"label":"한국은행","value":"3.00% 동결","change":"내년 초 인상 시사","basis":"assumed"}
+      ]}
+    ],
+    "movers":{"up":[{"name":"SK하이닉스","chg":"+24%","note":"메모리 계약가 상승"},{"name":"NVIDIA","chg":"+18%","note":"차세대 수주"},{"name":"삼성전자","chg":"+19%","note":"HBM 공급 확대"}],"down":[{"name":"금 ETF","chg":"-3%","note":"위험 선호"},{"name":"통신·필수소비","chg":"-4%","note":"자금 이탈"}]},
+    "themes":{"up":[{"name":"메모리·HBM","note":"주도주 복귀"},{"name":"전력 인프라","note":"데이터센터 수혜"}],"down":[{"name":"방어주","note":"소외"}],"new":[{"name":"로봇·피지컬 AI","note":"개인 자금 쏠림"}]},
+    "issues":[
+      {"title":"빚투 과열","detail":"신용융자 잔고와 레버리지 ETF 거래 비중이 급증했습니다."},
+      {"title":"감독당국 경고","detail":"레버리지 상품의 투자자 보호 점검 필요성이 제기된 상황을 가정합니다."}
+    ],
+    "moves":{"semi":22,"ai_tech":14,"kr_equity":12,"us_equity":6,"broad":8,"value":3,"dividend":1,"defensive":-3,"gold":-3,"long_bond":-2,"short_bond":0,"corp_bond":0,"cash_like":0.3,"defense":6,"ev":10,"els":2,"private":1,"energy":-2,"financials":5},
+    "tilts":{"semi":0.5,"ai_tech":0.6,"kr_equity":0.3,"us_equity":0.3,"broad":0.6,"value":0.3,"dividend":0.2,"short_bond":0.2,"cash_like":0.1,"corp_bond":0.3,"long_bond":-0.5,"gold":-0.2,"els":0.4,"new_listing":0.2,"financials":0.3},
+    "aiView":{
+      "summary":"위험 선호 국면이지만 쏠림이 큽니다. 추격 매수보다 이익 일부를 실현해 넓은 지수로 옮기는 편이 낫다고 판단합니다.",
+      "points":["이익 상향이 랠리를 뒷받침하지만 일부 종목으로 수급이 집중됐습니다.","변동성이 낮아진 만큼 ELS 쿠폰은 낮아지고 낙인 위험은 지수 고점에서 커집니다.","원화 강세 구간에서는 신규 달러 자산의 환 진입 시점이 상대적으로 유리합니다."],
+      "uncertainty":"이번 시나리오의 수치는 모두 가정입니다."
+    },
+    "sources":[]
+  },
+  {
+    "id":"m3","name":"인플레 재점화와 금리 인상","label":"가상: 긴축","basis":"hypothetical","asOf":"가정 시점 2026-12 중순",
+    "summary":"중동 공급 차질이 심해져 유가가 다시 오르고, Fed가 12월에 인상하며 미국채 10년이 5.4%까지 오른 상황을 가정합니다.",
+    "regime":{"risk":-1,"rates":"up","fx":"weak_krw","vol":"high"},
+    "sections":[
+      {"title":"국내외 주가지수","rows":[
+        {"label":"코스피","value":"5,180","change":"-10% (1개월)","basis":"assumed"},
+        {"label":"코스닥","value":"650","change":"-10%","basis":"assumed"},
+        {"label":"S&P 500","value":"7,050","change":"-7%","basis":"assumed"},
+        {"label":"나스닥 종합","value":"22,900","change":"-10%","basis":"assumed"}
+      ]},
+      {"title":"환율 · 금리 · 스프레드","rows":[
+        {"label":"원/달러","value":"1,412원","change":"+78원","basis":"assumed"},
+        {"label":"국고채 3년","value":"4.15%","change":"+43bp","basis":"assumed"},
+        {"label":"국고채 10년","value":"4.55%","change":"+54bp","basis":"assumed"},
+        {"label":"국고 10-3년 스프레드","value":"40bp","change":"확대","basis":"assumed"},
+        {"label":"미국채 10년","value":"5.40%","change":"+40bp","basis":"assumed"},
+        {"label":"회사채 AA- 신용스프레드","value":"78bp","change":"확대","basis":"assumed"}
+      ]},
+      {"title":"원자재","rows":[
+        {"label":"브렌트유","value":"$128","change":"+25%","note":"호르무즈 해협 긴장 가정","basis":"assumed"},
+        {"label":"금","value":"$4,350","change":"+8%","basis":"assumed"},
+        {"label":"구리","value":"하락","change":"-6%","basis":"assumed"}
+      ]},
+      {"title":"실물 · 물가 · 심리","rows":[
+        {"label":"한국 CPI","value":"+3.6% YoY","change":"재상승","basis":"assumed"},
+        {"label":"한국 PPI","value":"+9.2% YoY","change":"상승","basis":"assumed"},
+        {"label":"미국 CPI","value":"+4.3% YoY","change":"상승","basis":"assumed"},
+        {"label":"한국 무역수지","value":"+210억 달러","change":"에너지 수입 증가로 축소","basis":"assumed"},
+        {"label":"소비자심리 CCSI","value":"96","change":"급락","basis":"assumed"}
+      ]},
+      {"title":"중앙은행","rows":[
+        {"label":"미국 Fed","value":"4.00~4.25%","change":"+25bp","note":"추가 인상 시사","basis":"assumed"},
+        {"label":"한국은행","value":"3.25%","change":"+25bp","note":"환율·물가 부담","basis":"assumed"}
+      ]}
+    ],
+    "movers":{"up":[{"name":"Exxon Mobil","chg":"+14%","note":"유가 상승"},{"name":"금 ETF","chg":"+10%","note":"환율 효과 포함"},{"name":"방산주","chg":"+9%","note":"지정학"}],"down":[{"name":"장기채 ETF","chg":"-8%","note":"금리 급등"},{"name":"성장 기술주","chg":"-14%","note":"할인율 상승"},{"name":"내수 소비재","chg":"-9%","note":"구매력 약화"}]},
+    "themes":{"up":[{"name":"에너지·방산","note":"지정학"},{"name":"단기채·현금성","note":"금리 수취"}],"down":[{"name":"장기 성장주","note":"할인율"},{"name":"장기채","note":"듀레이션 손실"}],"new":[{"name":"물가연동·실물자산","note":"문의 증가"}]},
+    "issues":[
+      {"title":"호르무즈 해협 긴장","detail":"에너지 공급 차질 장기화 우려를 가정합니다."},
+      {"title":"외국인 순매도와 환율","detail":"원화 약세와 위험 회피가 맞물리는 구간입니다."}
+    ],
+    "moves":{"semi":-14,"ai_tech":-13,"kr_equity":-9,"us_equity":-7,"broad":-8,"value":-4,"dividend":-3,"defensive":-1,"gold":10,"long_bond":-8,"short_bond":-0.5,"corp_bond":-2,"cash_like":0.4,"defense":9,"ev":-15,"els":-5,"private":-2,"energy":14,"usd":6,"financials":-2,"bio":-10},
+    "tilts":{"semi":-0.7,"ai_tech":-0.8,"long_bond":-1,"short_bond":1,"cash_like":1,"gold":0.8,"energy":0.9,"defensive":0.5,"dividend":0.3,"value":0.2,"corp_bond":0,"credit":-0.4,"els":-0.8,"broad":-0.3,"usd":0.6,"private":-0.5,"defense":0.2},
+    "aiView":{
+      "summary":"금리와 환율이 함께 압박하는 국면입니다. 듀레이션을 줄이고 현금성 자산을 늘리며, 저가 매수는 분할로만 접근하겠습니다.",
+      "points":["물가 충격이라 채권이 주식의 하락을 막아 주기 어렵습니다.","단기 금리가 4%를 넘어 대기 자금의 이자 수입이 큽니다.","환율 상승분이 해외자산 평가에 반영돼 있어 신규 달러 매수는 서두르지 않겠습니다."],
+      "uncertainty":"이번 시나리오의 수치는 모두 가정이며, 유가 충격이 빠르게 되돌려지면 판단이 달라집니다."
+    },
+    "sources":[]
+  },
+  {
+    "id":"m4","name":"AI 투자 붕괴와 신용 경색","label":"가상: 위기","basis":"hypothetical","asOf":"가정 시점 2027-01",
+    "summary":"AI 설비투자 축소가 현실화하며 반도체가 고점 대비 40% 하락하고, 사모 크레딧과 비우량 회사채에서 환매 압력이 나타난 상황을 가정합니다.",
+    "regime":{"risk":-2,"rates":"down","fx":"weak_krw","vol":"extreme"},
+    "sections":[
+      {"title":"국내외 주가지수","rows":[
+        {"label":"코스피","value":"4,350","change":"-24% (2개월)","note":"서킷브레이커 1회 발동","basis":"assumed"},
+        {"label":"코스닥","value":"520","change":"-28%","basis":"assumed"},
+        {"label":"S&P 500","value":"6,300","change":"-17%","basis":"assumed"},
+        {"label":"필라델피아 반도체","value":"6,900","change":"-35%","basis":"assumed"}
+      ]},
+      {"title":"환율 · 금리 · 스프레드","rows":[
+        {"label":"원/달러","value":"1,478원","change":"+144원","basis":"assumed"},
+        {"label":"국고채 3년","value":"3.05%","change":"-66bp","basis":"assumed"},
+        {"label":"국고채 10년","value":"3.45%","change":"-56bp","basis":"assumed"},
+        {"label":"미국채 10년","value":"4.20%","change":"-80bp","basis":"assumed"},
+        {"label":"회사채 AA- 신용스프레드","value":"125bp","change":"급등","basis":"assumed"},
+        {"label":"회사채 BBB- 신용스프레드","value":"약 800bp","change":"급등","note":"발행시장 위축","basis":"assumed"}
+      ]},
+      {"title":"원자재","rows":[
+        {"label":"브렌트유","value":"$74","change":"-20%","basis":"assumed"},
+        {"label":"금","value":"$4,500","change":"+11%","basis":"assumed"}
+      ]},
+      {"title":"실물 · 물가 · 심리","rows":[
+        {"label":"한국 수출","value":"780억 달러","change":"전월비 급감","note":"메모리 가격 하락","basis":"assumed"},
+        {"label":"한국 CPI","value":"+2.2% YoY","change":"둔화","basis":"assumed"},
+        {"label":"소비자심리 CCSI","value":"84","change":"급락","basis":"assumed"},
+        {"label":"VKOSPI","value":"58","change":"급등","basis":"assumed"}
+      ]},
+      {"title":"중앙은행","rows":[
+        {"label":"미국 Fed","value":"3.25~3.50%","change":"긴급 50bp 인하","note":"유동성 공급 병행","basis":"assumed"},
+        {"label":"한국은행","value":"2.75%","change":"-25bp","note":"환율 방어와 경기 사이에서 고심","basis":"assumed"}
+      ]}
+    ],
+    "movers":{"up":[{"name":"국고채 장기 ETF","chg":"+7%","note":"금리 급락"},{"name":"금 ETF","chg":"+20%","note":"환율 포함"}],"down":[{"name":"SK하이닉스","chg":"-42%","note":"메모리 가격 하락"},{"name":"NVIDIA","chg":"-38%","note":"주문 축소"},{"name":"사모 크레딧 재간접","chg":"환매 제한","note":"게이트 발동 사례 가정"}]},
+    "themes":{"up":[{"name":"국채·금","note":"안전자산"},{"name":"배당·통신","note":"상대 강세"}],"down":[{"name":"AI 인프라 전반","note":"설비투자 축소"},{"name":"사모 크레딧","note":"환매 압력"}],"new":[{"name":"낙인 ELS 대응","note":"KOSPI 연계 ELS 낙인 접근 문의"}]},
+    "issues":[
+      {"title":"ELS 낙인 접근","detail":"KOSPI200 연계 ELS 상당수가 낙인 구간에 접근해 고객 민원이 늘어나는 상황을 가정합니다."},
+      {"title":"사모 크레딧 환매 제한","detail":"글로벌 재간접 펀드의 환매 지연 사례를 가정합니다."}
+    ],
+    "moves":{"semi":-40,"ai_tech":-30,"kr_equity":-22,"us_equity":-15,"broad":-17,"value":-12,"dividend":-8,"defensive":-4,"gold":20,"long_bond":7,"short_bond":1.5,"corp_bond":-1,"credit":-6,"cash_like":0.4,"defense":-10,"ev":-35,"els":-22,"private":-15,"energy":-15,"usd":10,"financials":-14,"bio":-18},
+    "tilts":{"semi":-0.8,"ai_tech":-0.8,"kr_equity":-0.3,"broad":0.3,"value":0.3,"dividend":0.5,"defensive":0.8,"govt":1,"long_bond":0.7,"short_bond":0.8,"cash_like":0.8,"gold":0.7,"corp_bond":-0.1,"credit":-1.2,"els":-1.5,"private":-1.5,"usd":0.1,"energy":-0.3},
+    "aiView":{
+      "summary":"지금은 수익 제안보다 고객 안심과 유동성 확인이 먼저입니다. 투매를 말리되, 필요자금과 신용 위험은 분명히 정리하겠습니다.",
+      "points":["고객 연락은 평소보다 빠르게 하되 매매 권유보다 현황 설명을 중심으로 하겠습니다.","우량 국채는 다시 분산 효과를 내고 있습니다.","비우량 크레딧과 사모는 추가 제안을 멈추고 보유분의 환매 조건을 먼저 확인합니다."],
+      "uncertainty":"이번 시나리오의 수치는 모두 가정이며, 저점 판단은 어렵습니다."
+    },
+    "sources":[]
+  },
+  {
+    "id":"m5","name":"중동 완화와 순환매","label":"가상: 안정","basis":"hypothetical","asOf":"가정 시점 2027-02",
+    "summary":"미·이란 협상 진전으로 유가가 안정되고 물가와 금리가 함께 내려오는 상황을 가정합니다. 반도체 쏠림이 풀리며 가치·내수·금융주로 순환매가 나타납니다.",
+    "regime":{"risk":0.8,"rates":"down","fx":"flat","vol":"low"},
+    "sections":[
+      {"title":"국내외 주가지수","rows":[
+        {"label":"코스피","value":"5,980","change":"+4% (3개월)","note":"변동성 축소","basis":"assumed"},
+        {"label":"코스닥","value":"770","change":"+6%","basis":"assumed"},
+        {"label":"S&P 500","value":"7,800","change":"+3%","basis":"assumed"}
+      ]},
+      {"title":"환율 · 금리 · 스프레드","rows":[
+        {"label":"원/달러","value":"1,320원","change":"-14원","basis":"assumed"},
+        {"label":"국고채 3년","value":"3.35%","change":"-37bp","basis":"assumed"},
+        {"label":"국고채 10년","value":"3.65%","change":"-36bp","basis":"assumed"},
+        {"label":"미국채 10년","value":"4.45%","change":"-55bp","basis":"assumed"},
+        {"label":"회사채 AA- 신용스프레드","value":"40bp","change":"축소","basis":"assumed"}
+      ]},
+      {"title":"원자재","rows":[
+        {"label":"브렌트유","value":"$78","change":"-22%","basis":"assumed"},
+        {"label":"금","value":"$3,850","change":"-4%","basis":"assumed"}
+      ]},
+      {"title":"실물 · 물가 · 심리","rows":[
+        {"label":"한국 CPI","value":"+2.1% YoY","change":"둔화","basis":"assumed"},
+        {"label":"한국 PPI","value":"+3.4% YoY","change":"둔화","basis":"assumed"},
+        {"label":"미국 CPI","value":"+2.9% YoY","change":"둔화","basis":"assumed"},
+        {"label":"소비자심리 CCSI","value":"110","change":"상승","basis":"assumed"}
+      ]},
+      {"title":"중앙은행","rows":[
+        {"label":"미국 Fed","value":"3.75~4.00% 동결","change":"인상론 후퇴","basis":"assumed"},
+        {"label":"한국은행","value":"3.00% 동결","change":"인상 사이클 종료 시사","basis":"assumed"}
+      ]}
+    ],
+    "movers":{"up":[{"name":"KB금융","chg":"+13%","note":"주주환원"},{"name":"현대차","chg":"+11%","note":"저평가 해소"},{"name":"국고채 장기","chg":"+5%","note":"금리 하락"}],"down":[{"name":"Exxon Mobil","chg":"-10%","note":"유가 하락"},{"name":"금 ETF","chg":"-4%","note":"위험 프리미엄 축소"}]},
+    "themes":{"up":[{"name":"가치·금융·주주환원","note":"순환매"},{"name":"채권 듀레이션","note":"금리 하락"}],"down":[{"name":"에너지·방산","note":"지정학 프리미엄 축소"}],"new":[{"name":"저변동 ELS","note":"쿠폰 하락, 낙인 낮은 구조로 이동"}]},
+    "issues":[
+      {"title":"미·이란 협상 진전","detail":"에너지 공급 우려 완화를 가정합니다."},
+      {"title":"밸류업 정책 재부각","detail":"주주환원 확대 기업으로 자금이 이동하는 상황을 가정합니다."}
+    ],
+    "moves":{"semi":1,"ai_tech":2,"kr_equity":5,"us_equity":3,"broad":4,"value":10,"dividend":7,"defensive":3,"gold":-4,"long_bond":5,"short_bond":1,"corp_bond":2,"credit":3,"cash_like":0.3,"defense":-8,"ev":0,"els":3,"private":2,"energy":-10,"financials":12,"bio":6},
+    "tilts":{"value":1,"dividend":0.8,"financials":0.8,"long_bond":0.7,"corp_bond":0.6,"broad":0.6,"semi":0,"ai_tech":0.1,"energy":-0.8,"gold":-0.4,"defense":-0.5,"cash_like":-0.2,"short_bond":0.1,"els":0.2,"bio":0.2,"credit":0.3},
+    "aiView":{
+      "summary":"변동성이 줄어 포트폴리오를 차분히 다듬기 좋은 시기입니다. 쏠림을 풀어 가치주와 채권으로 균형을 맞추겠습니다.",
+      "points":["금리 하락 기대가 채권 보유의 매력을 높였습니다.","순환매는 이미 일부 진행돼 추격보다 분할 접근이 적절합니다.","낮아진 변동성 탓에 ELS 쿠폰은 매력이 줄었습니다."],
+      "uncertainty":"이번 시나리오의 수치는 모두 가정이며, 협상 결렬 시 빠르게 되돌려질 수 있습니다."
+    },
+    "sources":[]
+  }
+]

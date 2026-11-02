@@ -1,0 +1,667 @@
+[
+  {
+    "id": "c01",
+    "name": "이○○",
+    "familiarity": "first",
+    "familiarityLabel": "첫 상담",
+    "tagline": "예금 만기를 앞두고 처음 방문",
+    "profile": {
+      "age": null,
+      "ageHint": "30대 후반 추정",
+      "gender": "여성",
+      "job": null,
+      "income": null,
+      "family": null
+    },
+    "riskGrade": null,
+    "qualified": false,
+    "totalAssets": null,
+    "assetsNote": "본인 언급: 곧 만기되는 예금 약 1억 5천만 원",
+    "goal": "예금보다 조금 나은 곳을 알아보고 싶음",
+    "expectation": null,
+    "horizonMonths": null,
+    "holdings": [],
+    "concerns": [
+      "주가가 많이 올랐다는데 지금 들어가도 되는지"
+    ],
+    "hopes": [],
+    "interests": [
+      "\"요즘 ETF 많이 한다던데요\""
+    ],
+    "events": [
+      {
+        "when": "3주 후",
+        "months": 1,
+        "type": "maturity",
+        "title": "정기예금 만기",
+        "amount": "1.5억 원"
+      }
+    ],
+    "notes": [
+      {
+        "date": "이번 주",
+        "text": "지인 소개로 객장 방문. 연락처만 남기고 15분 대화. 투자성향 진단 미실시."
+      }
+    ],
+    "unknowns": [
+      "직업·소득",
+      "가족 상황",
+      "투자 경험",
+      "자금 용도와 기간",
+      "위험 감내 수준"
+    ],
+    "prefs": {}
+  },
+  {
+    "id": "c02",
+    "name": "김○○",
+    "familiarity": "short",
+    "familiarityLabel": "거래 2년",
+    "tagline": "반도체로 크게 번 IT 부장, 8개월 뒤 주택 잔금",
+    "profile": {
+      "age": 44,
+      "gender": "남성",
+      "job": "대기업 IT 부장",
+      "income": "약 1.6억 원",
+      "family": "배우자, 중학생 자녀 1"
+    },
+    "riskGrade": 2,
+    "riskLabel": "적극투자형",
+    "qualified": false,
+    "totalAssets": 85000,
+    "assetsNote": "당사 평가액 약 8.5억 원",
+    "goal": "주택 갈아타기 자금 마련 후 자산 증식 지속",
+    "expectation": "연 15% 이상, 올해 성과에 자신감이 큰 상태",
+    "horizonMonths": 8,
+    "holdings": [
+      {
+        "productId": "000660",
+        "weight": 45,
+        "baseReturn": 186,
+        "note": "2024년 말부터 보유"
+      },
+      {
+        "productId": "396500",
+        "weight": 22,
+        "baseReturn": 74
+      },
+      {
+        "productId": "133690",
+        "weight": 18,
+        "baseReturn": 31
+      },
+      {
+        "productId": "459580",
+        "weight": 15,
+        "baseReturn": 3
+      }
+    ],
+    "concerns": [
+      "지난주 같은 급락이 이어지면 잔금 계획이 흔들릴까 걱정",
+      "매도하면 더 오를 것 같은 아쉬움"
+    ],
+    "hopes": [
+      "이번 조정이 수급 때문이면 추가 매수 기회"
+    ],
+    "interests": [
+      "삼성전자 저가 매수",
+      "마이크론",
+      "메모리 ETF 신규 상장 소식"
+    ],
+    "events": [
+      {
+        "when": "8개월 후",
+        "months": 8,
+        "type": "housing",
+        "title": "주택 매입 잔금",
+        "amount": "5억 원",
+        "funded": false
+      }
+    ],
+    "notes": [
+      {
+        "date": "10월 28일",
+        "text": "KOSPI 6,000 회복일에 통화. \"더 사야 하는 것 아니냐\"고 문의."
+      },
+      {
+        "date": "9월",
+        "text": "배우자는 잔금 자금의 조기 확보를 원한다고 언급."
+      }
+    ],
+    "unknowns": [
+      "주택담보대출 한도와 계획"
+    ],
+    "prefs": {
+      "semi": 0.5
+    }
+  },
+  {
+    "id": "c03",
+    "name": "박○○",
+    "familiarity": "long",
+    "familiarityLabel": "거래 9년",
+    "tagline": "은퇴 교사, 배당과 이자로 생활",
+    "profile": {
+      "age": 63,
+      "gender": "여성",
+      "job": "은퇴 (전 고교 교사)",
+      "income": "연금 월 310만 원",
+      "family": "배우자, 자녀 2 (차녀 결혼 예정)"
+    },
+    "riskGrade": 4,
+    "riskLabel": "안정추구형",
+    "qualified": false,
+    "totalAssets": 62000,
+    "assetsNote": "당사 평가액 약 6.2억 원",
+    "goal": "원금을 크게 해치지 않으면서 생활비를 보강",
+    "expectation": "연 4~5%, 분기 현금흐름 선호",
+    "horizonMonths": 36,
+    "holdings": [
+      {
+        "productId": "BOND-KTB3",
+        "weight": 35,
+        "baseReturn": 4
+      },
+      {
+        "productId": "FUND-SY-VALUE",
+        "weight": 20,
+        "baseReturn": 42,
+        "note": "장기 보유, 만족도 높음"
+      },
+      {
+        "productId": "489250",
+        "weight": 15,
+        "baseReturn": 12
+      },
+      {
+        "productId": "459580",
+        "weight": 30,
+        "baseReturn": 3,
+        "note": "결혼 자금 포함"
+      }
+    ],
+    "concerns": [
+      "물가가 오르는데 예금 이자로 충분한지",
+      "환율이 바뀌면 미국 배당 ETF가 흔들리는지"
+    ],
+    "hopes": [
+      "금리가 높을 때 이자 수입을 고정하고 싶음"
+    ],
+    "interests": [
+      "개인투자용 국채",
+      "월배당 ETF"
+    ],
+    "events": [
+      {
+        "when": "내년 5월",
+        "months": 6,
+        "type": "wedding",
+        "title": "차녀 결혼 지원",
+        "amount": "8천만 원",
+        "funded": true
+      },
+      {
+        "when": "내년 봄",
+        "months": 5,
+        "type": "travel",
+        "title": "부부 유럽 여행",
+        "amount": "1,200만 원",
+        "funded": true
+      }
+    ],
+    "notes": [
+      {
+        "date": "7월",
+        "text": "손자 돌잔치 사진을 보여주심. 복잡한 상품 설명은 힘들어함, 전화보다 대면 선호."
+      },
+      {
+        "date": "작년",
+        "text": "ELS 권유에 대해 \"나는 그런 것 안 한다\"고 명확히 거절."
+      }
+    ],
+    "unknowns": [],
+    "prefs": {
+      "dividend": 0.8,
+      "els": -2,
+      "govt": 0.5
+    }
+  },
+  {
+    "id": "c04",
+    "name": "최○○",
+    "familiarity": "long",
+    "familiarityLabel": "거래 12년",
+    "tagline": "ELS 상환금 3억의 재투자를 원하는 고령 고객",
+    "profile": {
+      "age": 72,
+      "gender": "남성",
+      "job": "은퇴 (전 자영업)",
+      "income": "임대소득 월 약 400만 원",
+      "family": "배우자, 독립한 자녀 2"
+    },
+    "riskGrade": 2,
+    "riskLabel": "적극투자형 (2023년 진단, 유효기간 경과)",
+    "riskExpired": true,
+    "qualified": false,
+    "totalAssets": 95000,
+    "assetsNote": "당사 평가액 약 9.5억 원",
+    "goal": "예금보다 높은 이자성 수익",
+    "expectation": "연 8% 전후, \"ELS는 잘 아는 상품\"이라는 인식",
+    "horizonMonths": 36,
+    "holdings": [
+      {
+        "productId": "ELS-K200-SP",
+        "weight": 32,
+        "baseReturn": 12,
+        "note": "이번 달 조기상환 예상, 약 3억 원"
+      },
+      {
+        "productId": "BOND-CORP-AA",
+        "weight": 28,
+        "baseReturn": 5
+      },
+      {
+        "productId": "005930",
+        "weight": 15,
+        "baseReturn": 95
+      },
+      {
+        "productId": "459580",
+        "weight": 25,
+        "baseReturn": 3
+      }
+    ],
+    "concerns": [
+      "2024년 H지수 ELS 손실 경험",
+      "최근 주가 급등락"
+    ],
+    "hopes": [
+      "같은 조건의 ELS 재가입"
+    ],
+    "interests": [
+      "KOSPI200 ELS",
+      "ELS 쿠폰이 왜 지금 높은지"
+    ],
+    "events": [
+      {
+        "when": "이번 달",
+        "months": 0,
+        "type": "maturity",
+        "title": "ELS 조기상환 자금",
+        "amount": "약 3억 원"
+      },
+      {
+        "when": "2024년",
+        "months": -30,
+        "type": "past",
+        "title": "H지수 ELS 손실 확정",
+        "amount": "약 -4천만 원"
+      }
+    ],
+    "notes": [
+      {
+        "date": "10월",
+        "text": "청력이 약해져 통화 시 재확인이 필요. 자녀와 함께 상담하는 것은 원치 않음."
+      },
+      {
+        "date": "2024년",
+        "text": "H지수 손실 후 재가입 시 \"이번엔 지수를 잘 고르자\"고 말씀."
+      }
+    ],
+    "unknowns": [
+      "최근 건강 상태",
+      "상속·증여 의향"
+    ],
+    "prefs": {
+      "els": 1.2,
+      "corp_bond": 0.5
+    }
+  },
+  {
+    "id": "c05",
+    "name": "정○○",
+    "familiarity": "short",
+    "familiarityLabel": "거래 1년",
+    "tagline": "해외 개별주 손실을 만회하고 싶은 자영업자",
+    "profile": {
+      "age": 52,
+      "gender": "남성",
+      "job": "프랜차이즈 식당 3곳 운영",
+      "income": "변동 큼, 작년 약 1.2억 원",
+      "family": "배우자, 대학생 자녀 1"
+    },
+    "riskGrade": 2,
+    "riskLabel": "적극투자형 (본인 응답 기준)",
+    "qualified": false,
+    "totalAssets": 28000,
+    "assetsNote": "당사 평가액 약 2.8억 원",
+    "goal": "손실 회복이 최우선",
+    "expectation": "\"본전만 오면 정리하겠다\"",
+    "horizonMonths": 24,
+    "holdings": [
+      {
+        "productId": "TSLA",
+        "weight": 38,
+        "baseReturn": -27
+      },
+      {
+        "productId": "INTC",
+        "weight": 27,
+        "baseReturn": -41,
+        "note": "10월 30일 가이던스 쇼크로 급락"
+      },
+      {
+        "productId": "NVDA",
+        "weight": 20,
+        "baseReturn": 14
+      },
+      {
+        "productId": "459580",
+        "weight": 15,
+        "baseReturn": 2,
+        "note": "사업 운영자금 겸용"
+      }
+    ],
+    "concerns": [
+      "인텔을 지금 팔아야 하나",
+      "장사가 안 되면 자금을 빼야 할 수도 있음"
+    ],
+    "hopes": [
+      "반등장에서 한 번에 회복"
+    ],
+    "interests": [
+      "레버리지 상품",
+      "추천 종목 하나만"
+    ],
+    "events": [
+      {
+        "when": "내년 3월",
+        "months": 5,
+        "type": "tax",
+        "title": "자녀 등록금·종합소득세 납부",
+        "amount": "약 3천만 원",
+        "funded": false
+      }
+    ],
+    "notes": [
+      {
+        "date": "10월 31일",
+        "text": "장 마감 후 전화해 \"이게 뭐냐\"고 격앙. 해외주식 양도소득세 손익통산에 대해서는 잘 모름."
+      }
+    ],
+    "unknowns": [
+      "사업 대출 규모",
+      "올해 실현손익"
+    ],
+    "prefs": {
+      "broad": 0.4
+    }
+  },
+  {
+    "id": "c06",
+    "name": "한○○",
+    "familiarity": "short",
+    "familiarityLabel": "거래 3년",
+    "tagline": "규칙대로 적립 중인 맞벌이 회계사",
+    "profile": {
+      "age": 35,
+      "gender": "여성",
+      "job": "회계법인 회계사",
+      "income": "약 1.1억 원 (배우자 별도)",
+      "family": "배우자, 내년 출산 예정"
+    },
+    "riskGrade": 3,
+    "riskLabel": "위험중립형",
+    "qualified": false,
+    "totalAssets": 19000,
+    "assetsNote": "ISA·IRP·연금저축 포함 약 1.9억 원",
+    "goal": "은퇴·자녀 교육 장기 적립",
+    "expectation": "연 7% 내외, 월 1회 이하의 연락 선호",
+    "horizonMonths": 240,
+    "holdings": [
+      {
+        "productId": "360750",
+        "weight": 45,
+        "baseReturn": 38,
+        "note": "월 150만 원 자동 적립"
+      },
+      {
+        "productId": "FUND-TDF2045",
+        "weight": 25,
+        "baseReturn": 24
+      },
+      {
+        "productId": "069500",
+        "weight": 20,
+        "baseReturn": 56
+      },
+      {
+        "productId": "153130",
+        "weight": 10,
+        "baseReturn": 6
+      }
+    ],
+    "concerns": [
+      "육아휴직 중 납입액을 줄여야 할지"
+    ],
+    "hopes": [],
+    "interests": [],
+    "events": [
+      {
+        "when": "내년 4월",
+        "months": 6,
+        "type": "life",
+        "title": "출산·육아휴직 시작",
+        "amount": "소득 감소 예상",
+        "funded": true
+      }
+    ],
+    "notes": [
+      {
+        "date": "6월",
+        "text": "\"시장 움직임으로 전화 주지 마시고 납입 설계가 바뀔 때만 연락 주세요\"라고 요청."
+      }
+    ],
+    "unknowns": [],
+    "prefs": {
+      "broad": 0.6,
+      "pension": 0.5
+    },
+    "contactLow": true
+  },
+  {
+    "id": "c07",
+    "name": "윤○○",
+    "familiarity": "vip",
+    "familiarityLabel": "거래 15년 VIP",
+    "tagline": "금융자산 60억, 증여와 절세를 고민하는 기업 대표",
+    "profile": {
+      "age": 58,
+      "gender": "남성",
+      "job": "중견 제조기업 대표",
+      "income": "약 8억 원 (금융소득종합과세 대상)",
+      "family": "배우자, 자녀 2 (29세 장남 입사, 26세 차녀 유학)"
+    },
+    "riskGrade": 2,
+    "riskLabel": "적극투자형",
+    "qualified": true,
+    "totalAssets": 600000,
+    "assetsNote": "당사 평가액 약 60억 원 (전문투자자 등록)",
+    "goal": "자산 보전과 세대 이전",
+    "expectation": "연 6~8%, 과세 후 수익 중시",
+    "horizonMonths": 60,
+    "holdings": [
+      {
+        "productId": "BOND-CORP-AA",
+        "weight": 22,
+        "baseReturn": 6
+      },
+      {
+        "productId": "PRIV-MEZZ",
+        "weight": 15,
+        "baseReturn": 19
+      },
+      {
+        "productId": "SPY",
+        "weight": 18,
+        "baseReturn": 44,
+        "note": "달러 자산 비중 유지 원함"
+      },
+      {
+        "productId": "005380",
+        "weight": 10,
+        "baseReturn": 61
+      },
+      {
+        "productId": "FUND-SY-MARATHON",
+        "weight": 12,
+        "baseReturn": 70
+      },
+      {
+        "productId": "ELS-K200",
+        "weight": 8,
+        "baseReturn": 9
+      },
+      {
+        "productId": "459580",
+        "weight": 15,
+        "baseReturn": 3
+      }
+    ],
+    "concerns": [
+      "미국 관세 불확실성이 수출 사업에 미칠 영향",
+      "원화 강세가 달러 자산 평가에 미치는 영향",
+      "금융소득종합과세 부담"
+    ],
+    "hopes": [
+      "주가 조정 시 자녀 증여 타이밍 활용",
+      "우량 크레딧의 금리 고정"
+    ],
+    "interests": [
+      "저평가 시 증여 설계",
+      "개인투자용 국채",
+      "사모 크레딧"
+    ],
+    "events": [
+      {
+        "when": "내년 상반기",
+        "months": 6,
+        "type": "gift",
+        "title": "장남 증여 계획",
+        "amount": "약 10억 원 규모 검토"
+      },
+      {
+        "when": "내년 2월",
+        "months": 4,
+        "type": "maturity",
+        "title": "회사채 만기",
+        "amount": "약 5억 원"
+      },
+      {
+        "when": "매년 12월",
+        "months": 1,
+        "type": "tax",
+        "title": "연말 손익·금융소득 조정",
+        "amount": ""
+      }
+    ],
+    "notes": [
+      {
+        "date": "10월",
+        "text": "골프 라운딩에서 \"미국 금리 5%면 굳이 위험자산 늘릴 이유가 있나\"고 말씀."
+      },
+      {
+        "date": "8월",
+        "text": "자녀 유학비 달러 송금, 환전 우대 문의."
+      },
+      {
+        "date": "작년",
+        "text": "메자닌 환매 지연을 경험한 지인 사례를 언급하며 유동성 비중을 물어봄."
+      }
+    ],
+    "unknowns": [],
+    "prefs": {
+      "corp_bond": 0.6,
+      "usd": 0.5,
+      "private": 0.3,
+      "govt": 0.3
+    }
+  },
+  {
+    "id": "c08",
+    "name": "오○○",
+    "familiarity": "first",
+    "familiarityLabel": "거래 6개월",
+    "tagline": "테마를 쫓는 사회초년생 투자자",
+    "profile": {
+      "age": 28,
+      "gender": "남성",
+      "job": "게임 개발자",
+      "income": null,
+      "family": "미혼"
+    },
+    "riskGrade": 1,
+    "riskLabel": "공격투자형 (본인 응답 기준)",
+    "qualified": false,
+    "totalAssets": 3200,
+    "assetsNote": "당사 평가액 약 3,200만 원",
+    "goal": "빠른 자산 증식",
+    "expectation": "\"연 30%는 나와야 의미 있다\"",
+    "horizonMonths": 12,
+    "holdings": [
+      {
+        "productId": "012450",
+        "weight": 48,
+        "baseReturn": 22,
+        "note": "유튜브 보고 매수"
+      },
+      {
+        "productId": "396500",
+        "weight": 40,
+        "baseReturn": -9,
+        "note": "10월 고점 부근 매수"
+      },
+      {
+        "productId": "459580",
+        "weight": 12,
+        "baseReturn": 1
+      }
+    ],
+    "concerns": [
+      "오늘 들어가도 되는지 매일 확인함"
+    ],
+    "hopes": [
+      "다음 급등 테마를 먼저 알고 싶음"
+    ],
+    "interests": [
+      "단일종목 레버리지 ETF",
+      "암호화폐 (취급 대상 외)",
+      "로봇 테마"
+    ],
+    "events": [
+      {
+        "when": "내년 1월",
+        "months": 2,
+        "type": "travel",
+        "title": "일본 여행",
+        "amount": "약 200만 원",
+        "funded": true
+      }
+    ],
+    "notes": [
+      {
+        "date": "이번 달",
+        "text": "앱 푸시로 문의. 대면 상담 이력 없음."
+      }
+    ],
+    "unknowns": [
+      "소득 수준",
+      "비상자금 유무",
+      "다른 금융사 자산"
+    ],
+    "prefs": {
+      "ai_tech": 0.4,
+      "broad": 0.2
+    }
+  }
+]

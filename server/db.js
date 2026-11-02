@@ -1,0 +1,138 @@
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scryptSync, createHash, timingSafeEqual } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export function openDb(file) {
+  if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS pbs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL UNIQUE,
+      branch TEXT DEFAULT '',
+      activity REAL NOT NULL DEFAULT 50,
+      boldness REAL NOT NULL DEFAULT 50,
+      stats TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS tokens (
+      token TEXT PRIMARY KEY,
+      pb_id INTEGER NOT NULL REFERENCES pbs(id),
+      is_admin INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pb_id INTEGER NOT NULL REFERENCES pbs(id),
+      market_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      company_version TEXT NOT NULL,
+      pb_version TEXT,
+      baseline TEXT NOT NULL,
+      current TEXT NOT NULL,
+      overrides TEXT NOT NULL DEFAULT '{}',
+      live_scores TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL,
+      submitted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_sessions ON sessions(pb_id, market_id, client_id);
+    CREATE TABLE IF NOT EXISTS messages (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES sessions(id),
+      role TEXT NOT NULL,
+      text TEXT NOT NULL,
+      meta TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS feedback (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL UNIQUE REFERENCES sessions(id),
+      pb_id INTEGER NOT NULL REFERENCES pbs(id),
+      market_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      company_version TEXT NOT NULL,
+      baseline_action TEXT NOT NULL,
+      final_action TEXT NOT NULL,
+      preferred_action TEXT NOT NULL,
+      scores TEXT NOT NULL,
+      activity_delta INTEGER NOT NULL,
+      boldness_delta INTEGER NOT NULL,
+      removed TEXT NOT NULL,
+      added TEXT NOT NULL,
+      comment TEXT NOT NULL,
+      principle TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_feedback ON feedback(market_id, client_id);
+    CREATE TABLE IF NOT EXISTS guideline_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      layer TEXT NOT NULL,
+      pb_id INTEGER,
+      version TEXT NOT NULL,
+      items TEXT NOT NULL,
+      changes TEXT NOT NULL,
+      note TEXT NOT NULL,
+      author TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_gv ON guideline_versions(layer, pb_id, id);
+    CREATE TABLE IF NOT EXISTS candidates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      layer TEXT NOT NULL,
+      pb_id INTEGER,
+      fingerprint TEXT NOT NULL,
+      category TEXT NOT NULL,
+      text TEXT NOT NULL,
+      rule TEXT,
+      evidence TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      decided_by TEXT,
+      decided_at TEXT,
+      applied_version TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cand ON candidates(fingerprint);
+    CREATE TABLE IF NOT EXISTS scenario_assets (
+      kind TEXT NOT NULL,
+      id TEXT NOT NULL,
+      data TEXT NOT NULL,
+      updated_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (kind, id)
+    );
+    CREATE TABLE IF NOT EXISTS baselines (
+      market_id TEXT NOT NULL,
+      client_id TEXT NOT NULL,
+      company_version TEXT NOT NULL,
+      data TEXT NOT NULL,
+      PRIMARY KEY (market_id, client_id, company_version)
+    );
+  `);
+  // 이전 버전 DB에는 비밀번호 칸이 없다.
+  if (!db.prepare('PRAGMA table_info(pbs)').all().some((c) => c.name === 'pin_hash')) db.exec('ALTER TABLE pbs ADD COLUMN pin_hash TEXT');
+  return db;
+}
+
+export const now = () => new Date().toISOString();
+export const newToken = () => randomBytes(24).toString('hex');
+export const hashPassword = (pw) => {
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${scryptSync(pw, salt, 32).toString('hex')}`;
+};
+export const verifyPassword = (pw, stored) => {
+  const [salt, hash] = String(stored).split(':');
+  return timingSafeEqual(scryptSync(pw, salt, 32), Buffer.from(hash, 'hex'));
+};
+const digest = (s) => createHash('sha256').update(String(s)).digest();
+export const sameCode = (a, b) => timingSafeEqual(digest(a), digest(b));
+export const parse = (s, d = null) => {
+  try {
+    return s == null ? d : JSON.parse(s);
+  } catch {
+    return d;
+  }
+};

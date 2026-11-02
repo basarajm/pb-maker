@@ -1,0 +1,2 @@
+Pretendard 1.3.9 (c) Kil Hyung-jin. SIL Open Font License 1.1.
+https://github.com/orioncactus/pretendard/blob/main/LICENSE

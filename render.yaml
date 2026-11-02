@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: pb-maker
+    runtime: node
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: npm ci
+    startCommand: node server/index.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      - key: PB_DB
+        value: /data/pbmaker.db
+      - key: PB_LLM
+        value: "off"
+      - key: ADMIN_CODE
+        generateValue: true
+      - key: ACCESS_CODE
+        generateValue: true
+    disk:
+      name: pb-data
+      mountPath: /data
+      sizeGB: 1
