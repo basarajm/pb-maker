@@ -9,7 +9,9 @@ export function portraitLook({ activity = 50, boldness = 50, level = '수습' } 
   return 'base';
 }
 
-const src = (look, mood) => `/img/saebom/${look}_${mood}.webp`;
+// 그림은 브라우저에 하루 동안 저장된다. 그림을 교체하면 이 값을 바꿔야 새 그림이 바로 보인다.
+const IMG_VERSION = 2;
+const src = (look, mood) => `/img/saebom/${look}_${mood}.webp?v=${IMG_VERSION}`;
 const preloaded = new Set();
 
 // 표정이 바뀔 때 깜빡이지 않도록 같은 복장의 표정을 미리 받아 둔다.
