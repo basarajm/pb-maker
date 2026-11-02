@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { portraitLook, portraitImg } from '../public/js/portrait.js';
 import { buildProposal, interpretFeedback, mergeOverrides, parseAmount, allowedProducts, analyzeClient, composeReply } from '../server/engine.js';
 
 const load = (f) => JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), 'utf8'));
@@ -133,4 +134,19 @@ test('빼기 지시 후 다시 넣으면 제외가 풀린다', () => {
 test('허용 목록은 PB가 지시해도 등급 초과 상품을 통과시키지 않는다', () => {
   const ctx = { client: C('c03'), products, rules, overrides: { added: ['000660'] }, scenario: { market: M('m1'), client: C('c03') } };
   assert.ok(!allowedProducts(ctx).some((p) => p.id === '000660'));
+});
+
+test('초상 복장은 시니어, 보수, 과감, 적극, 기본 순으로 정해진다', () => {
+  assert.equal(portraitLook({}), 'base');
+  assert.equal(portraitLook({ activity: 65 }), 'active');
+  assert.equal(portraitLook({ activity: 90, boldness: 65 }), 'bold');
+  assert.equal(portraitLook({ activity: 90, boldness: 35 }), 'calm');
+  assert.equal(portraitLook({ boldness: 20, level: '시니어' }), 'senior');
+});
+
+test('복장과 표정의 모든 조합에 이미지 파일이 있다', () => {
+  for (const look of ['base', 'active', 'bold', 'calm', 'senior']) for (const mood of ['normal', 'smile', 'thinking', 'worried']) {
+    assert.ok(fs.existsSync(new URL(`../public/img/saebom/${look}_${mood}.webp`, import.meta.url)), `${look}_${mood}`);
+  }
+  assert.match(portraitImg('없는표정', {}), /base_normal\.webp/);
 });

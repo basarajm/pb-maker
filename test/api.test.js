@@ -220,6 +220,8 @@ test('30명이 동시에 같은 안건을 평가해도 기록이 빠지지 않�
 test('깨진 주소에도 서버가 죽지 않고 보안 헤더를 보낸다', async () => {
   const t = await setup();
   assert.equal((await t.raw(null, '/%E0%A4%A')).status, 400);
+  const img = await t.raw(null, '/img/saebom/base_normal.webp');
+  assert.equal(img.headers.get('content-type'), 'image/webp');
   const res = await t.raw(null, '/healthz');
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('x-frame-options'), 'DENY');

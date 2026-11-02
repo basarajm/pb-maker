@@ -1,4 +1,4 @@
-import { portraitSvg } from './portrait.js';
+import { portraitImg } from './portrait.js';
 
 // ---------- 공통 ----------
 class Raw { constructor(s) { this.s = s; } }
@@ -50,7 +50,7 @@ function logout() {
   renderTitle();
 }
 
-const portrait = (mood, traits, cls = '') => html`<div class="portrait-frame ${cls}">${new Raw(portraitSvg(mood, traits))}</div>`;
+const portrait = (mood, traits, cls = '') => html`<div class="portrait-frame ${cls}">${new Raw(portraitImg(mood, traits))}</div>`;
 
 const signClass = (s) => {
   const t = String(s ?? '');
