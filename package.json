@@ -4,7 +4,7 @@
   "private": true,
   "description": "PB 피드백 수집용 시뮬레이션 플랫폼",
   "type": "module",
-  "engines": { "node": ">=22.13" },
+  "engines": { "node": ">=22.13 <25" },
   "scripts": {
     "start": "node server/index.js",
     "demo": "node scripts/seed-demo.js && node --env-file-if-exists=.env.demo server/index.js",
