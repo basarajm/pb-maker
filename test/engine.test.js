@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { portraitLook, portraitImg } from '../public/js/portrait.js';
 import { buildProposal, interpretFeedback, mergeOverrides, parseAmount, allowedProducts, analyzeClient, composeReply } from '../server/engine.js';
+import { buildCaseProposal, caseClients, CATEGORIES } from '../server/cases.js';
 
 const load = (f) => JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), 'utf8'));
 const products = load('products.json');
@@ -149,4 +150,71 @@ test('복장과 표정의 모든 조합에 이미지 파일이 있다', () => {
     assert.ok(fs.existsSync(new URL(`../public/img/saebom/${look}_${mood}.webp`, import.meta.url)), `${look}_${mood}`);
   }
   assert.match(portraitImg('없는표정', {}), /base_normal\.webp/);
+});
+
+// ---------- 현업 기준집 안건 ----------
+
+const cases = load('cases.json');
+const params = load('thresholds.json');
+const company = rules.map((r) => ({ ...r, layer: 'company' }));
+const caseProposal = (id, extra = {}) => {
+  const kase = cases.find((k) => k.id === id);
+  const { client, targets } = caseClients(kase, clients);
+  return buildCaseProposal({ kase, market: kase.marketId ? M(kase.marketId) : null, client, targets, products, rules: company, thresholds: params, ...extra });
+};
+
+test('모든 기준집 안건이 제안서를 만들고, 12개 대분류를 모두 다룬다', () => {
+  for (const k of cases) {
+    const p = caseProposal(k.id);
+    assert.ok(p.actionLabel && p.headline && p.script, k.id);
+    assert.ok(p.components.every((c) => c.id && c.kind && c.text), k.id);
+    assert.equal(new Set(p.components.map((c) => c.id)).size, p.components.length, `${k.id} 구성 요소 id 중복`);
+  }
+  const used = new Set(cases.map((k) => k.category));
+  for (const c of Object.keys(CATEGORIES).filter((x) => x !== 'Z')) assert.ok(used.has(c), `${c} 대분류 안건 없음`);
+  assert.ok(new Set(cases.map((k) => caseProposal(k.id).action)).size >= 9);
+});
+
+test('같은 규칙이라도 고객 상황에 따라 제안 형태가 달라진다', () => {
+  // A-05: 낙인 손실 경험 고령 고객은 대안 비교, 경험 없는 고객은 한도 내 ELS 안내
+  assert.equal(caseProposal('A05-1').action, 'compare');
+  assert.equal(caseProposal('A05-2').action, 'new_product');
+  // C-03: 단기 목적은 차익실현, 장기 목적은 기준 점검 코칭
+  assert.equal(caseProposal('C03-1').action, 'rebalance');
+  assert.equal(caseProposal('C03-2').action, 'coaching');
+  // A-02: 자금 일정이 있으면 운용 제안을 보류(X02), 자금 필요 매도면 재투자 의향만 할 일로
+  assert.equal(caseProposal('A02-1').action, 'hold');
+  assert.equal(caseProposal('A02-2').action, 'schedule');
+});
+
+test('기준값에 못 미치면 알리지 않고, 승인된 기준값으로 바꾸면 발동한다', () => {
+  const before = caseProposal('A01-2');
+  assert.equal(before.action, 'no_action');
+  assert.equal(before.situation.fired, false);
+  assert.ok(before.situation.thresholds.some((t) => t.id === 'P01' && t.value === 1000));
+  const lowered = [...company, { id: 'G-90', layer: 'company', text: '예수금 기준 500만원', rule: { type: 'threshold', param: 'P01', value: 500 } }];
+  const after = caseProposal('A01-2', { rules: lowered });
+  assert.equal(after.situation.fired, true);
+  assert.notEqual(after.action, 'no_action');
+  assert.ok(after.citations.some((c) => c.id === 'G-90'));
+});
+
+test('충돌 해소 원칙과 구성 제외 규칙이 제안에 반영된다', () => {
+  const pref = [...company, { id: 'G-91', layer: 'company', text: 'X03', rule: { type: 'conflictPriority', conflict: 'X03', option: 'preference_first' } }];
+  const p = caseProposal('A05-1', { rules: pref });
+  assert.equal(p.action, 'new_product');
+  assert.equal(p.situation.conflicts[0].option, 'preference_first');
+  const ban = [...company, { id: 'G-92', layer: 'company', text: '질문 제외', rule: { type: 'componentBan', when: { case: 'A05-1' }, component: 'q:understand' } }];
+  assert.ok(caseProposal('A05-1').questions.some((q) => q.id === 'q:understand'));
+  assert.ok(!caseProposal('A05-1', { rules: ban }).questions.some((q) => q.id === 'q:understand'));
+});
+
+test('급락 안건은 고객별로 대응을 나누고, 최근 위험 회피 발언을 사전 요청보다 앞세운다', () => {
+  const p = caseProposal('E01-1');
+  const byId = Object.fromEntries(p.targets.map((t) => [t.clientId, t]));
+  assert.equal(byId.c02.type, 'rebalance');
+  assert.equal(byId.c06.type, 'no_action');
+  assert.equal(byId.c08.type, 'question');
+  const q = caseProposal('E01-1', { overrides: { conflict: { X06: 'request_first' } } });
+  assert.equal(q.targets.find((t) => t.clientId === 'c08').type, 'recommend');
 });

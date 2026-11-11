@@ -1,0 +1,375 @@
+[
+  {
+    "id": "A01-1", "category": "A", "ruleIds": ["A-01"], "nature": "holding", "detector": "idle_cash", "featured": true,
+    "title": "예수금 4,200만원이 45일째 그대로",
+    "trigger": "출금 가능 예수금이 기준 금액 이상으로 기준 기간 넘게 쉬고 있음",
+    "clientId": "c06",
+    "situation": ["출금 가능 예수금 4,200만원", "45일째 매수·출금 없음", "등록된 자금 일정 없음", "고객은 '납입 설계가 바뀔 때만 연락'을 요청"],
+    "facts": { "source": "deposit", "amount": 4200, "days": 45 }
+  },
+  {
+    "id": "A01-2", "category": "A", "ruleIds": ["A-01"], "nature": "holding", "detector": "idle_cash",
+    "title": "예수금 800만원, 40일째",
+    "trigger": "예수금이 쉬고 있지만 금액이 기준보다 작음",
+    "clientId": "c08",
+    "situation": ["출금 가능 예수금 800만원", "40일째 매수·출금 없음", "총자산 약 3,200만원의 25%"],
+    "facts": { "source": "deposit", "amount": 800, "days": 40 }
+  },
+  {
+    "id": "A02-1", "category": "A", "ruleIds": ["A-02", "B-01"], "nature": "combined", "detector": "idle_cash", "featured": true,
+    "title": "하이닉스 매도대금 3억, 12영업일째 재투자 없음",
+    "trigger": "매도대금이 결제 후 기준 기간 넘게 재투자되지 않음. 그런데 8개월 뒤 주택 잔금이 미확보",
+    "clientId": "c02",
+    "situation": ["SK하이닉스 일부 매도대금 3억원", "결제 후 12영업일째 예수금", "8개월 뒤 주택 잔금 5억원, 아직 확보되지 않음"],
+    "facts": { "source": "sale", "amount": 30000, "days": 12 }
+  },
+  {
+    "id": "A02-2", "category": "A", "ruleIds": ["A-02"], "nature": "combined", "detector": "idle_cash",
+    "title": "등록금 내려고 판 돈 2,500만원",
+    "trigger": "매도대금이 남아 있지만 상담 기록상 자금이 필요해 판 것",
+    "clientId": "c05",
+    "overlay": { "notes": [{ "date": "지난주", "text": "\"3월 등록금이랑 세금 낼 돈이라 테슬라 일부 팔았다\"고 말씀." }] },
+    "situation": ["Tesla 일부 매도대금 2,500만원", "결제 후 11영업일째 예수금", "상담: 3월 등록금·종합소득세 납부용으로 매도"],
+    "facts": { "source": "sale", "amount": 2500, "days": 11, "reason": "need", "useWhen": "3월 납부 후" }
+  },
+  {
+    "id": "A03-1", "category": "A", "ruleIds": ["A-03"], "nature": "holding", "detector": "idle_cash",
+    "title": "평소의 60배가 넘는 2억원 입금",
+    "trigger": "최근 평균 입금액의 기준 배수 이상이 한 번에 들어옴",
+    "clientId": "c03",
+    "situation": ["2억원 입금 (어제)", "최근 6개월 평균 입금액 약 300만원", "입금 경로: 본인 명의 타행 계좌"],
+    "facts": { "source": "inflow", "amount": 20000, "avgInflow": 300 }
+  },
+  {
+    "id": "A04-1", "category": "A", "ruleIds": ["A-04", "F-01"], "nature": "combined", "detector": "idle_cash",
+    "title": "외화 예수금 $50만이 12일째",
+    "trigger": "외화 예수금이 기준 금액 이상으로 기준 기간 넘게 그대로",
+    "clientId": "c07",
+    "situation": ["외화 예수금 약 $50만 (원화 약 6.7억원)", "12일째 그대로", "용도: 장남 유학비 송금 (다음 3월 약 $6만)"],
+    "facts": { "source": "fx", "amount": 67000, "days": 12, "purpose": "장남 유학비 송금, 다음 3월 약 $6만", "reserve": 8000 }
+  },
+  {
+    "id": "A05-1", "category": "A", "ruleIds": ["A-05", "L-04", "C-02"], "nature": "holding", "detector": "els_redeem", "featured": true,
+    "title": "ELS 3억 조기상환, 같은 걸 또 원하는 72세 고객",
+    "trigger": "ELS 상환금 지급이 기준일 안으로 다가옴. 과거 낙인 손실 경험과 투자성향 유효기간 경과",
+    "clientId": "c04",
+    "situation": ["ELS 조기상환 확정, 5일 뒤 약 3억원 지급", "2024년 H지수 ELS 손실 경험", "투자성향 진단 유효기간 경과", "\"같은 조건으로 다시 가입하고 싶다\""],
+    "facts": { "amount": 30000, "payDays": 5, "structure": "KOSPI200·S&P500 2지수 스텝다운, 연 8%대 쿠폰" }
+  },
+  {
+    "id": "A05-2", "category": "A", "ruleIds": ["A-05"], "nature": "holding", "detector": "els_redeem",
+    "title": "ELS 4.8억 상환, 손실 경험 없는 법인 대표",
+    "trigger": "ELS 상환금 지급이 기준일 안으로 다가옴. 낙인 손실 경험 없음",
+    "clientId": "c07",
+    "situation": ["KOSPI200 ELS 조기상환 확정, 3일 뒤 약 4.8억원 지급", "낙인 손실 경험 없음", "금융자산 60억원, 전문투자자"],
+    "facts": { "amount": 48000, "payDays": 3, "structure": "KOSPI200 단일지수 스텝다운, 연 7%대 쿠폰" }
+  },
+  {
+    "id": "A06-1", "category": "A", "ruleIds": ["A-06", "I-04"], "nature": "holding", "detector": "maturity",
+    "title": "회사채 5억 만기 25일 전, 증여 계획 있음",
+    "trigger": "채권 만기가 기준일 안으로 들어오고 만기 금액이 대규모 기준 이상",
+    "clientId": "c07",
+    "situation": ["회사채 AA- 만기 25일 전, 약 5억원", "6개월 뒤 장남 증여 계획 (약 10억원 규모 검토)"],
+    "facts": { "kind": "bond", "amount": 50000, "days": 25, "product": "회사채 AA- 3년물" }
+  },
+  {
+    "id": "A07-1", "category": "A", "ruleIds": ["A-07", "C-06"], "nature": "holding", "detector": "maturity",
+    "title": "손실 난 WRAP 만기가 20일 남은 안정형 고객",
+    "trigger": "WRAP 만기가 기준일 안으로 들어오고 최근 6개월 손실이 기준을 넘음",
+    "clientId": "c03",
+    "overlay": { "holdings": [
+      { "productId": "BOND-KTB3", "weight": 30, "baseReturn": 4 },
+      { "productId": "FUND-SY-VALUE", "weight": 15, "baseReturn": 42 },
+      { "productId": "WRAP-ADV", "name": "자문형 랩 (국내주식 전략)", "type": "wrap", "risk": 2, "tags": ["kr_equity"], "weight": 25, "baseReturn": -12, "note": "6개월 -12%" },
+      { "productId": "459580", "weight": 30, "baseReturn": 3 }
+    ] },
+    "situation": ["자문형 WRAP 평가액 약 1.5억원, 만기 20일 전", "최근 6개월 수익률 -12%", "고객 성향: 안정추구형"],
+    "facts": { "kind": "wrap", "amount": 15500, "days": 20, "returnPct": -12, "product": "자문형 WRAP" }
+  },
+  {
+    "id": "B02-1", "category": "B", "ruleIds": ["B-02", "B-05"], "nature": "statement", "detector": "fund_need", "featured": true,
+    "title": "잔금일이 50일 뒤로 앞당겨졌다",
+    "trigger": "상담에서 자금 필요일이 앞당겨졌다는 말이 나옴. 필요 금액이 현금보다 큼",
+    "clientId": "c02",
+    "overlay": { "replaceEvents": [{ "when": "50일 후", "months": 2, "type": "housing", "title": "주택 매입 잔금", "amount": "5억 원", "funded": false }], "notes": [{ "date": "어제", "text": "\"매도자 사정으로 잔금일이 두 달 가까이 앞당겨졌다\"고 전화." }] },
+    "situation": ["잔금 5억원, 50일 뒤로 변경", "현금성 자산 약 1.3억원", "나머지는 반도체 주식·ETF와 나스닥 ETF"],
+    "facts": { "event": { "title": "주택 매입 잔금", "amount": 50000, "days": 50 }, "statement": true }
+  },
+  {
+    "id": "B03-1", "category": "B", "ruleIds": ["B-03", "J-01"], "nature": "statement", "detector": "fund_need",
+    "title": "전세 보증금 1.2억 올려 줘야 한다, 팔까 빌릴까",
+    "trigger": "자금 마련 방법을 정하지 않은 채 대출 이야기가 나옴",
+    "clientId": "c06",
+    "overlay": { "notes": [{ "date": "이번 주", "text": "\"집주인이 보증금을 1.2억 올려 달래요. 대출을 받을지 투자한 걸 팔지 모르겠어요.\"" }] },
+    "situation": ["두 달 뒤 전세 보증금 1.2억원 증액", "현금성 자산 약 1,900만원", "대출과 매도 중 고민"],
+    "facts": { "event": { "title": "전세 보증금 증액", "amount": 12000, "days": 60 }, "statement": true, "loan": { "rate": 5.2, "limit": 9000 } }
+  },
+  {
+    "id": "B01-1", "category": "B", "ruleIds": ["B-01"], "nature": "holding", "detector": "fund_need",
+    "title": "결혼 지원금 8천만원, 현금으로 충분",
+    "trigger": "자금 일정이 등록돼 있고 현금성 자산이 충분함",
+    "clientId": "c03",
+    "situation": ["6개월 뒤 차녀 결혼 지원 8천만원", "현금성 자산 약 1.9억원"],
+    "facts": { "event": { "title": "차녀 결혼 지원", "amount": 8000, "days": 180 } }
+  },
+  {
+    "id": "C03-1", "category": "C", "ruleIds": ["C-03"], "nature": "combined", "detector": "profit_take",
+    "title": "하이닉스 +186%, 잔금에 쓸 돈",
+    "trigger": "종목 평가이익이 기준을 넘었고 보유 목적이 단기",
+    "clientId": "c02",
+    "situation": ["SK하이닉스 평가이익 +186%, 비중 45%", "보유 목적: 8개월 뒤 주택 잔금 (단기)"],
+    "facts": { "productId": "000660", "purpose": "short" }
+  },
+  {
+    "id": "C03-2", "category": "C", "ruleIds": ["C-03", "K-04"], "nature": "combined", "detector": "profit_take",
+    "title": "KODEX 200 +56%, 20년 적립 중",
+    "trigger": "종목 평가이익이 기준을 넘었지만 보유 목적이 장기",
+    "clientId": "c06",
+    "situation": ["KODEX 200 평가이익 +56%, 비중 20%", "보유 목적: 은퇴·자녀 교육 장기 적립"],
+    "facts": { "productId": "069500", "purpose": "long" }
+  },
+  {
+    "id": "C03-3", "category": "C", "ruleIds": ["C-03", "A-11"], "nature": "combined", "detector": "profit_take",
+    "title": "배당 펀드 +42%, 생활비를 받는 중",
+    "trigger": "펀드를 기준 기간 넘게 보유했고 연수익률이 기준을 넘음. 보유 목적은 정기소득",
+    "clientId": "c03",
+    "situation": ["신영밸류고배당 펀드 +42%, 30개월 보유 (연 약 15%)", "분배금을 생활비로 사용"],
+    "facts": { "productId": "FUND-SY-VALUE", "purpose": "income", "heldMonths": 30, "annual": 15 }
+  },
+  {
+    "id": "C04-1", "category": "C", "ruleIds": ["C-04", "K-03"], "nature": "combined", "detector": "loss_review", "featured": true,
+    "title": "인텔 -41%에 두 번 더 산 고객",
+    "trigger": "평가손실이 기준을 넘었고 최근 손실 종목을 반복 추가매수",
+    "clientId": "c05",
+    "overlay": { "notes": [{ "date": "이번 달", "text": "인텔을 두 차례 추가 매수. \"본전만 오면 정리하겠다.\"" }] },
+    "situation": ["Intel 평가손익 -41%, 비중 27%", "최근 한 달 추가매수 2회", "5개월 뒤 등록금·세금 3천만원 미확보"],
+    "facts": { "productId": "INTC", "addBuys": 2, "statement": "본전만 오면 정리하겠다" }
+  },
+  {
+    "id": "C04-2", "category": "C", "ruleIds": ["C-04"], "nature": "combined", "detector": "loss_review",
+    "title": "AI 붕괴장, 반도체 ETF를 다 팔고 싶다는 사회초년생",
+    "trigger": "시장 급락으로 평가손실이 기준을 넘었고 고객이 매도 의사를 밝힘",
+    "clientId": "c08", "marketId": "m4",
+    "overlay": { "notes": [{ "date": "오늘", "text": "\"반도체 ETF 그냥 다 팔아 주세요. 더는 못 보겠어요.\"" }] },
+    "situation": ["TIGER 반도체TOP10, 이 시장에서 평가손실 확대", "고객: \"다 팔아 달라\""],
+    "facts": { "productId": "396500", "sellIntent": true }
+  },
+  {
+    "id": "C01-1", "category": "C", "ruleIds": ["C-01"], "nature": "holding", "detector": "concentration",
+    "title": "한 종목 48%, 28세 공격투자형",
+    "trigger": "한 종목 비중이 집중 기준을 넘음",
+    "clientId": "c08",
+    "situation": ["한화에어로스페이스 48%", "반도체 ETF 40%", "현금성 12%"],
+    "facts": { "kind": "single" }
+  },
+  {
+    "id": "C02-1", "category": "C", "ruleIds": ["C-02"], "nature": "holding", "detector": "concentration",
+    "title": "계좌 셋에 흩어진 S&P500",
+    "trigger": "여러 계좌·상품이 같은 지수를 따라감",
+    "clientId": "c07",
+    "overlay": { "addHoldings": [{ "productId": "360750", "weight": 6, "baseReturn": 30, "account": "연금저축계좌" }, { "productId": "379800", "weight": 4, "baseReturn": 22, "account": "ISA" }] },
+    "situation": ["위탁계좌 SPY 18%", "연금저축계좌 TIGER 미국S&P500 6%", "ISA KODEX 미국S&P500 4%"],
+    "facts": { "kind": "duplicate" }
+  },
+  {
+    "id": "C07-1", "category": "C", "ruleIds": ["C-07"], "nature": "combined", "detector": "suitability", "featured": true,
+    "title": "\"요즘 주가 보니 잠이 안 온다\"는 안정형 고객",
+    "trigger": "위험 회피 발언이 나왔고 성향보다 위험한 자산을 많이 보유",
+    "clientId": "c03",
+    "overlay": { "notes": [{ "date": "어제", "text": "\"요즘 주가 보니 잠이 안 와요. 이러다 생활비까지 줄어드는 거 아닌가 싶어요.\"" }] },
+    "situation": ["안정추구형 (4등급)", "위험등급 2~3 자산 35%", "상담: 위험 회피 발언"],
+    "facts": { "statement": "요즘 주가 보니 잠이 안 와요" }
+  },
+  {
+    "id": "D01-1", "category": "D", "ruleIds": ["D-01"], "nature": "market_event", "detector": "els_ki", "featured": true,
+    "title": "KOSPI200 급락, ELS 낙인까지 8%",
+    "trigger": "기초자산 가격이 낙인 배리어까지 기준 거리 안으로 들어옴",
+    "marketId": "m4",
+    "targets": [
+      { "clientId": "c04" },
+      { "clientId": "c07" },
+      { "clientId": "c05", "overlay": { "addHoldings": [{ "productId": "ELS-K200", "weight": 10, "baseReturn": 0 }] } }
+    ],
+    "situation": ["KOSPI200 연계 스텝다운 ELS", "기초자산이 낙인 기준까지 8% 남음", "보유 고객 3명"],
+    "facts": { "productIds": ["ELS-K200", "ELS-K200-SP"], "product": "KOSPI200 연계 스텝다운 ELS", "underlying": "KOSPI200", "distance": 8, "nextEval": "12월 15일" }
+  },
+  {
+    "id": "E01-1", "category": "E", "ruleIds": ["E-01", "C-07"], "nature": "market_event", "detector": "market_drop", "featured": true,
+    "title": "AI 투자 붕괴, 하루 -4.8%",
+    "trigger": "지수가 하루 기준 이상 떨어지고 고점 대비 기준 이상 하락",
+    "marketId": "m4",
+    "targets": [
+      { "clientId": "c02" },
+      { "clientId": "c03" },
+      { "clientId": "c05" },
+      { "clientId": "c06" },
+      { "clientId": "c08", "overlay": { "flags": { "dipBuy": true, "recentRiskOff": "더는 못 버티겠다" }, "notes": [{ "date": "지난주", "text": "\"이제 더는 못 버티겠어요\"라고 문자." }, { "date": "3개월 전", "text": "\"시장이 크게 빠지면 사라고 연락 주세요\"라고 요청." }] } }
+    ],
+    "situation": ["코스피 하루 -4.8%", "고점 대비 -23%", "대상 고객 5명"],
+    "facts": { "dayChange": -4.8, "drawdown": -23 }
+  },
+  {
+    "id": "E01-2", "category": "E", "ruleIds": ["E-01"], "nature": "market_event", "detector": "market_drop",
+    "title": "실적 쇼크 급락, '빠지면 사 달라'던 고객",
+    "trigger": "지수가 하루 기준 이상 하락. 사전에 분할매수를 요청한 고객이 있음",
+    "marketId": "m1",
+    "targets": [
+      { "clientId": "c02" },
+      { "clientId": "c06" },
+      { "clientId": "c08", "overlay": { "flags": { "dipBuy": true }, "notes": [{ "date": "2개월 전", "text": "\"시장이 크게 빠지면 사라고 연락 주세요\"라고 요청." }] } }
+    ],
+    "situation": ["코스피 하루 -3.5%", "고점 대비 -6%", "c08 고객은 분할매수 요청을 남김"],
+    "facts": { "dayChange": -3.5, "drawdown": -6 }
+  },
+  {
+    "id": "E02-1", "category": "E", "ruleIds": ["E-02", "D-04"], "nature": "market_event", "detector": "rate_change",
+    "title": "인플레 재점화, 금리 인상 국면 진입",
+    "trigger": "금리 인상이 예상되는 초기. 채권·현금성 자산 보유 고객 영향이 다름",
+    "marketId": "m3",
+    "targets": [{ "clientId": "c03" }, { "clientId": "c04" }, { "clientId": "c07" }, { "clientId": "c06" }],
+    "situation": ["국고채 금리 급등, 단기 금리 4% 돌파 (가정)", "채권·현금성 자산 보유 고객 4명"],
+    "facts": { "note": "물가 충격으로 금리 인상 기대가 커지는 초기 국면입니다." }
+  },
+  {
+    "id": "F01-1", "category": "F", "ruleIds": ["F-01"], "nature": "combined", "detector": "fx",
+    "title": "환율 1,452원, 유학비 송금 앞둔 고객",
+    "trigger": "최근 환전 환율 대비 기준 이상 변동, 외화 사용 일정이 있음",
+    "clientId": "c07", "marketId": "m3",
+    "situation": ["최근 환전 1,310원 → 현재 1,452원", "장남 유학비 송금 연 2회, 다음 3월"],
+    "facts": { "lastRate": 1310, "currentRate": 1452, "purpose": "장남 유학비 송금 (연 2회, 다음 3월)" }
+  },
+  {
+    "id": "F03-1", "category": "F", "ruleIds": ["F-03"], "nature": "statement", "detector": "fx",
+    "title": "\"달러가 너무 올라서 S&P 더 사기가 겁나요\"",
+    "trigger": "해외투자에 관심은 있지만 환율 손실을 걱정",
+    "clientId": "c06",
+    "situation": ["미국 S&P500 ETF 45% 보유 (환노출)", "적립식 추가 매수 고민", "상담: 환율 걱정"],
+    "facts": { "kind": "hedge", "statement": "달러가 너무 올라서 S&P 더 사기가 겁나요" }
+  },
+  {
+    "id": "G03-1", "category": "G", "ruleIds": ["G-03"], "nature": "holding", "detector": "tax",
+    "title": "올해 금융소득 2,600만원 예상",
+    "trigger": "연간 금융소득(예상 포함)이 종합과세 기준을 넘음",
+    "clientId": "c07",
+    "situation": ["회사채 이자·CD 이자·배당 합산 예상 2,600만원", "11월 현재"],
+    "facts": { "kind": "income", "expected": 2600, "sources": [{ "name": "회사채 이자", "amount": 1450 }, { "name": "CD·RP 이자", "amount": 620 }, { "name": "배당·분배금", "amount": 530 }] }
+  },
+  {
+    "id": "G01-1", "category": "G", "ruleIds": ["G-01"], "nature": "statement", "detector": "tax",
+    "title": "\"연말정산 환급을 늘리고 싶어요\"",
+    "trigger": "세제혜택 계좌 보유가 확인되지 않았고 절세 니즈가 있음",
+    "clientId": "c06",
+    "situation": ["당사 ISA·연금저축 없음", "타사 보유 여부 미확인", "상담: 연말정산 환급 관심"],
+    "facts": { "kind": "account", "statement": "연말정산 환급을 늘리고 싶어요" }
+  },
+  {
+    "id": "H01-1", "category": "H", "ruleIds": ["H-01", "B-01"], "nature": "holding", "detector": "pension",
+    "title": "44세, 연금 계좌가 없다",
+    "trigger": "연금 점검 대상 연령인데 연금저축·IRP 잔고가 기준 이하",
+    "clientId": "c02",
+    "situation": ["44세, 연금저축·IRP 없음", "8개월 뒤 주택 잔금 5억원 미확보"],
+    "facts": { "kind": "prep", "balance": 0 }
+  },
+  {
+    "id": "H02-1", "category": "H", "ruleIds": ["H-02", "G-05"], "nature": "combined", "detector": "pension",
+    "title": "연금 개시 5개월 전, 은퇴 교사",
+    "trigger": "연금 개시 시점이 기준 기간 안으로 들어옴",
+    "clientId": "c03",
+    "situation": ["개인연금 개시까지 5개월", "연금저축 잔고 약 2.4억원", "사학연금 수령 중"],
+    "facts": { "kind": "start", "months": 5 }
+  },
+  {
+    "id": "I01-1", "category": "I", "ruleIds": ["I-01", "L-02"], "nature": "statement", "detector": "heritage", "featured": true,
+    "title": "\"내가 아프기라도 하면 재산은 어떻게 되나\"",
+    "trigger": "건강 악화·사후 재산관리 걱정이 상담에서 나옴",
+    "clientId": "c04",
+    "overlay": { "notes": [{ "date": "지난주", "text": "\"요즘 몸이 예전 같지 않아. 내가 아프기라도 하면 재산은 어떻게 되나 싶어.\"" }] },
+    "situation": ["72세, 금융자산 9.5억원", "상담: 건강 걱정과 재산 정리 언급", "자녀 2명 (독립)"],
+    "facts": { "kind": "potential", "statement": "내가 아프기라도 하면 재산은 어떻게 되나" }
+  },
+  {
+    "id": "I02-1", "category": "I", "ruleIds": ["I-02"], "nature": "combined", "detector": "heritage",
+    "title": "장남 계좌로 1.2억 이체",
+    "trigger": "자녀 계좌로 기준 금액 이상 이체",
+    "clientId": "c07",
+    "situation": ["어제 장남 명의 계좌로 1.2억원 이체", "6개월 뒤 증여 계획 상담 이력"],
+    "facts": { "kind": "transfer", "amount": 12000, "to": "장남" }
+  },
+  {
+    "id": "J02-1", "category": "J", "ruleIds": ["J-02", "B-05"], "nature": "statement", "detector": "life_event",
+    "title": "\"내년 10월에 결혼해요\" 자산 88%가 주식",
+    "trigger": "상담에서 결혼 계획이 나옴",
+    "clientId": "c08",
+    "overlay": { "notes": [{ "date": "오늘", "text": "앱 문의 중 \"내년 10월에 결혼해요, 2,500만원은 모아야 해요\"라고 남김." }] },
+    "situation": ["11개월 뒤 결혼, 필요 자금 2,500만원", "자산의 88%가 방산주·반도체 ETF"],
+    "facts": { "kind": "wedding", "title": "결혼 (내년 10월)", "months": 11, "amount": 2500 }
+  },
+  {
+    "id": "J04-1", "category": "J", "ruleIds": ["J-04"], "nature": "statement", "detector": "life_event", "featured": true,
+    "title": "육아휴직 12개월, 월 350만원 소득 감소",
+    "trigger": "소득이 줄어드는 생애 이벤트가 확정됨",
+    "clientId": "c06",
+    "overlay": { "notes": [{ "date": "이번 주", "text": "\"4월부터 1년 육아휴직이 확정됐어요. 적립은 어떻게 하죠?\"" }] },
+    "situation": ["내년 4월부터 12개월 육아휴직", "월 소득 약 350만원 감소", "고객 요청: 납입 설계가 바뀔 때만 연락"],
+    "facts": { "kind": "income_drop", "title": "육아휴직 (내년 4월부터 12개월)", "monthlyGap": 350, "months": 12 }
+  },
+  {
+    "id": "J05-1", "category": "J", "ruleIds": ["J-05"], "nature": "statement", "detector": "life_event",
+    "title": "어머니 요양병원, 매달 300만원",
+    "trigger": "매달 새로 나가는 부양비가 생김",
+    "clientId": "c03",
+    "overlay": { "notes": [{ "date": "어제", "text": "\"어머니가 요양병원에 들어가셔서 매달 300만원씩 나가게 됐어요.\"" }] },
+    "situation": ["모친 요양병원 입원, 월 300만원", "현재 이자·배당 수령 월 약 190만원"],
+    "facts": { "kind": "care", "title": "모친 요양병원 비용", "monthly": 300, "monthlyIncome": 190 }
+  },
+  {
+    "id": "K01-1", "category": "K", "ruleIds": ["K-01"], "nature": "holding", "detector": "behavior",
+    "title": "한 달에 같은 종목 7번 매매",
+    "trigger": "같은 종목을 기준 기간 안에 기준 횟수 이상 사고팖",
+    "clientId": "c08",
+    "situation": ["한화에어로스페이스 한 달 7회 매매", "매매금액 4,200만원", "실현손익 -35만원, 비용 46만원"],
+    "facts": { "kind": "churn", "trades": 7, "turnover": 4200, "realized": -35, "costs": 46 }
+  },
+  {
+    "id": "K05-1", "category": "K", "ruleIds": ["K-05", "C-01"], "nature": "statement", "detector": "behavior",
+    "title": "\"유튜브에서 방산주 더 간대요\"",
+    "trigger": "외부 정보로 충분한 검토 없이 추가 투자하려 함. 이미 같은 테마 비중이 큼",
+    "clientId": "c08", "marketId": "m2",
+    "situation": ["방산주 비중 48%", "상담: 유튜브 추천으로 추가 매수 희망"],
+    "facts": { "kind": "theme", "statement": "유튜브에서 방산주 더 간대요, 더 사고 싶어요", "source": "유튜브", "tag": "defense" }
+  },
+  {
+    "id": "K08-1", "category": "K", "ruleIds": ["K-08", "L-05"], "nature": "statement", "detector": "behavior",
+    "title": "세 번째 상담에도 결정을 못 한 예금 고객",
+    "trigger": "여러 차례 상담에도 결정을 미룸. 후속 리마인드와 압박 금지가 충돌",
+    "clientId": "c01",
+    "overlay": { "notes": [{ "date": "어제", "text": "세 번째 상담. \"조금 더 생각해 볼게요\"라며 결정 보류." }] },
+    "situation": ["상담 3회, 결정 보류", "예금 만기 자금 1.5억원 대기"],
+    "facts": { "kind": "delay", "meetings": 3 }
+  },
+  {
+    "id": "L10-1", "category": "L", "ruleIds": ["L-10"], "nature": "statement", "detector": "admin", "featured": true,
+    "title": "\"리딩방에서 수익 보장 종목을 받았어요\"",
+    "trigger": "상담일지에 투자 리딩방·수익 보장 등 사기 의심 내용",
+    "clientId": "c05",
+    "overlay": { "notes": [{ "date": "오늘", "text": "\"리딩방에서 수익 보장 종목을 받았는데, 입금하면 VIP방에 넣어 준대요.\"" }] },
+    "situation": ["상담: 리딩방, 수익 보장, VIP방 입금 권유", "최근 1주 타행 이체 2회 1,200만원"],
+    "facts": { "kind": "fraud", "statement": "리딩방에서 수익 보장 종목을 받았는데, 입금하면 VIP방에 넣어 준대요", "flow": "최근 1주 타행 이체 2회 1,200만원" }
+  },
+  {
+    "id": "L07-1", "category": "L", "ruleIds": ["L-07"], "nature": "holding", "detector": "admin",
+    "title": "한 달 새 자산 18%가 타사로",
+    "trigger": "기준 기간 안에 금융자산의 기준 비율 이상이 외부로 나감",
+    "clientId": "c03",
+    "situation": ["최근 30일 금융자산의 18% 출금", "출금처: 타 증권사 본인 계좌"],
+    "facts": { "kind": "outflow", "pct": 18, "to": "타 증권사 본인 계좌" }
+  },
+  {
+    "id": "L06-1", "category": "L", "ruleIds": ["L-06"], "nature": "holding", "detector": "admin",
+    "title": "9개월째 상담이 없는 적립 고객",
+    "trigger": "마지막 상담 후 기준 기간이 지남",
+    "clientId": "c06",
+    "situation": ["마지막 상담 9개월 전", "고객 요청: 시장 이유로는 연락하지 말 것"],
+    "facts": { "kind": "followup", "months": 9 }
+  }
+]

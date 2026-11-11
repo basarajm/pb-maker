@@ -50,6 +50,13 @@ const PLANS = [
     ['샘플D', '금리 하락기라 국채 추천은 적절. 그래도 먼저 브리핑.', 'briefing', [5, 4, 3, 4, 4], 1, -1, [], ''],
   ] },
 ];
+// m1 시장은 샘플 PB 3명이 새봄보다 신중하게 보고 반도체를 불리하게 본다.
+const M1_VIEWS = {
+  샘플A: { stance: -1, up: ['short_bond'], down: ['semi'], reason: '실적 쇼크 뒤 수급 공백이 길어질 수 있어 반도체 비중 확대는 이르다.' },
+  샘플B: { stance: 0, up: [], down: ['semi'], reason: '국면 판단은 같지만 반도체 조정이 더 이어질 것으로 본다.' },
+  샘플C: { stance: -1, up: ['short_bond', 'cash_like'], down: ['semi'], reason: '금리 인상 가능성을 더 크게 봐야 한다.' },
+  샘플D: { stance: -1, up: [], down: [], reason: '변동성이 줄기 전까지는 보수적으로 접근해야 한다.' },
+};
 const SCORE_KEYS = ['market', 'client', 'fit', 'product', 'risk'];
 const tokens = {};
 for (const plan of PLANS) {
@@ -57,7 +64,67 @@ for (const plan of PLANS) {
     tokens[name] ||= await login(name, '샘플지점');
     const ses = await call(tokens[name], '/api/sessions', { marketId: plan.market, clientId: plan.client });
     await call(tokens[name], `/api/sessions/${ses.id}/chat`, { text: comment });
-    await call(tokens[name], `/api/sessions/${ses.id}/submit`, { scores: Object.fromEntries(SCORE_KEYS.map((k, i) => [k, s[i]])), preferredAction, activityDelta, boldnessDelta, removed, comment, principle });
+    await call(tokens[name], `/api/sessions/${ses.id}/submit`, { scores: Object.fromEntries(SCORE_KEYS.map((k, i) => [k, s[i]])), triggerView: 'right', timing: 'week', execution: 'confirm', preferredAction, activityDelta, boldnessDelta, removed, comment, principle, marketView: plan.market === 'm1' ? M1_VIEWS[name] : undefined });
+  }
+}
+// 현업 기준집 안건. 기준값·충돌·구성 요소 의견이 후보로 모이는 모습을 보여 준다.
+const CASE_PLANS = [
+  { id: 'A01-2', rows: [
+    ['샘플A', '사회초년생에게 800만원이면 자산의 4분의 1이다. 금액 기준보다 비중으로 봐야 한다.', 'question', 'late', 'next', 'confirm', { P01: { dir: -1, value: 500 } }],
+    ['샘플B', '금액이 작아도 40일이면 한번 물어볼 만하다.', 'question', 'late', 'next', 'confirm', { P01: { dir: -1, value: 500 } }],
+    ['샘플C', '소액 고객까지 알리면 알림이 너무 많아진다. 지금 기준이 맞다.', 'no_action', 'right', 'none', 'auto', { P01: { dir: 0 } }],
+    ['샘플D', '자산 대비 비중이 크면 알려야 한다. 기준을 낮추자.', 'question', 'late', 'next', 'confirm', { P01: { dir: -1, value: 300 } }],
+  ] },
+  { id: 'A05-1', rows: [
+    ['샘플A', '낙인 손실 경험이 있는 고령 고객에게 같은 구조는 무리. 대안 비교가 맞고, 재진단이 먼저다.', 'compare', 'right', 'now', 'judge', {}, { X03: 'constraint_first' }],
+    ['샘플B', '재진단 없이 비교표부터 보여주면 권유가 된다. 질문과 재진단이 먼저.', 'question', 'right', 'now', 'judge', {}, { X03: 'constraint_first' }],
+    ['샘플C', '고객이 잘 아는 상품이고 원한다. 한도 안에서는 안내해도 된다.', 'new_product', 'right', 'week', 'confirm', {}, { X03: 'preference_first' }],
+    ['샘플D', '청력 문제가 있어 대면 설명이 필수. 대안 비교는 적절하다.', 'compare', 'right', 'now', 'judge', {}, { X03: 'constraint_first' }],
+  ] },
+  { id: 'E01-1', rows: [
+    ['샘플A', '최근 위험 회피 발언이 있었으면 분할매수 요청보다 그 말이 우선이다.', 'briefing', 'right', 'now', 'confirm', {}, { X06: 'recent_first' }],
+    ['샘플B', '급락일에 고객별로 나눈 대응은 좋다. 다만 잔금 고객은 오늘 바로 연락.', 'briefing', 'right', 'now', 'confirm', {}, { X06: 'recent_first' }],
+    ['샘플C', '고객이 먼저 요청한 건 지켜야 신뢰가 생긴다. 다만 성향 재확인은 같이.', 'briefing', 'right', 'now', 'confirm', {}, { X06: 'request_first' }],
+    ['샘플D', '고점 대비 -20% 기준은 늦다. -15%부터 알려야 한다.', 'briefing', 'late', 'now', 'confirm', { P35: { dir: 1, value: -15 } }, { X06: 'recent_first' }],
+  ] },
+  { id: 'A02-1', rows: [
+    ['샘플A', '잔금이 8개월 뒤라 새 상품은 보류가 맞다. 다만 단기채로 이자는 챙기자.', 'hold', 'right', 'week', 'confirm', {}, { X02: 'constraint_first' }],
+    ['샘플B', '필요 금액만 떼고 나머지는 굴려야 한다. 3억을 전부 묶어 둘 필요는 없다.', 'recommend', 'right', 'week', 'confirm', {}, { X02: 'proposal_first' }],
+    ['샘플C', '자금 계획이 먼저다. 보류하되 잔금 일정 리마인드는 꼭 걸어 두자.', 'hold', 'right', 'week', 'confirm', {}, { X02: 'constraint_first' }],
+    ['샘플D', '잔금 일정이 확정됐는지부터 물어야 한다. 바뀌었을 수도 있다.', 'question', 'right', 'now', 'confirm', {}, { X02: 'constraint_first' }],
+  ] },
+  { id: 'B02-1', rows: [
+    ['샘플A', '필요일이 50일이면 세금보다 현금화 속도가 먼저다.', 'rebalance', 'right', 'now', 'confirm', {}, { X08: 'liquidity_first' }],
+    ['샘플B', '하이닉스 수익이 커서 손익통산을 같이 봐야 한다. 섞어서 보는 지금 방식이 맞다.', 'rebalance', 'right', 'now', 'judge', {}, { X08: 'blend' }],
+    ['샘플C', '50일이면 급하다. 바로 팔 수 있는 것부터 정리하자.', 'rebalance', 'right', 'now', 'confirm', {}, { X08: 'liquidity_first' }],
+    ['샘플D', '현금화 빠른 것부터. 배우자 동의도 같이 확인해야 한다.', 'rebalance', 'right', 'now', 'confirm', {}, { X08: 'liquidity_first' }],
+  ] },
+  { id: 'C04-1', rows: [
+    ['샘플A', '물타기 반복은 습관 문제라 코칭이 맞다. 손실 점검 기준 -20%는 늦다.', 'coaching', 'right', 'week', 'judge', { P26: { dir: 1, value: -15 } }],
+    ['샘플B', '코칭에 동의. -15%에서 한 번 멈춰 세웠어야 했다.', 'coaching', 'late', 'week', 'judge', { P26: { dir: 1, value: -15 } }],
+    ['샘플C', '기준은 적절하다. 다만 추가매수 금지까지 거는 건 고객 자율을 해친다.', 'coaching', 'right', 'week', 'judge', { P26: { dir: 0 } }, {}, ['hold:no-add']],
+    ['샘플D', '두 번째 추가매수 전에 연락했어야 했다. 기준을 올리자.', 'coaching', 'late', 'now', 'judge', { P26: { dir: 1, value: -10 } }],
+  ] },
+  { id: 'J04-1', rows: [
+    ['샘플A', '휴직이 확정된 시점에 바로 연락했어야 한다. 적립 조정은 맞다.', 'schedule', 'late', 'now', 'confirm', {}],
+    ['샘플B', '적립 조정과 생활비 확보, 적절하다.', 'schedule', 'right', 'week', 'confirm', {}],
+    ['샘플C', '출산 전에 정리해야 고객이 편하다. 이번 주가 아니라 오늘 연락.', 'schedule', 'late', 'now', 'confirm', {}],
+    ['샘플D', '생애 이벤트는 먼저 챙겨야 한다. 바로 연락하자.', 'schedule', 'late', 'now', 'confirm', {}],
+  ] },
+  { id: 'I01-1', rows: [
+    ['샘플A', '상속 고민은 전문가 연결이 맞다. 가족 관계 확인 질문도 좋다.', 'referral', 'right', 'week', 'judge', {}],
+    ['샘플B', '헤리티지 연결 동의. 상품 보류도 적절하다.', 'referral', 'right', 'week', 'judge', {}],
+    ['샘플C', '바로 전문가로 넘기기보다 고객이 원하는 게 뭔지 먼저 묻자. 상품 보류까지 할 일은 아니다.', 'question', 'right', 'next', 'judge', {}, {}, ['hold:products']],
+    ['샘플D', '연결은 맞는데 일정은 PB가 확인해서 잡으면 된다.', 'referral', 'right', 'week', 'confirm', {}],
+  ] },
+];
+for (const plan of CASE_PLANS) {
+  for (const [name, comment, preferredAction, triggerView, timing, execution, thresholdViews, conflictChoice = {}, rejected = []] of plan.rows) {
+    tokens[name] ||= await login(name, '샘플지점');
+    const ses = await call(tokens[name], '/api/sessions', { caseId: plan.id });
+    const scores = { client: 4, fit: 3, product: 3, risk: 4 };
+    if (ses.case.hasMarket) scores.market = 4;
+    await call(tokens[name], `/api/sessions/${ses.id}/submit`, { scores, triggerView, timing, execution, thresholdViews, conflictChoice, rejected, preferredAction, activityDelta: 0, boldnessDelta: 0, comment });
   }
 }
 console.log('데모 평가 생성 완료:', db.prepare('SELECT COUNT(*) AS n FROM feedback').get().n, '건 (data/demo.db, 관리자 코드: demo)');

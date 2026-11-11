@@ -1,6 +1,8 @@
 // 선택 기능: 자격 증명이 있으면 Claude가 문장을 다듬고 PB 대화를 해석한다.
 // 상품 선택의 한계는 엔진이 정한 허용 목록이 유지하며, 실패하면 규칙 엔진 결과를 그대로 쓴다.
 
+import { ACTIONS } from './engine.js';
+
 const MODEL = process.env.PB_MODEL || 'claude-opus-5-5';
 let clientPromise = null;
 
@@ -61,10 +63,11 @@ export async function polishProposal(draft, { market, client, rules }) {
   try {
     const content = `다음 제안서 초안의 문장을 시나리오에 맞게 구체화하세요. 활동 유형과 상품 구성은 바꾸지 않습니다.
 
-<market>${JSON.stringify({ name: market.name, summary: market.summary, regime: market.regime, view: market.aiView })}</market>
+<market>${JSON.stringify(market ? { name: market.name, summary: market.summary, regime: market.regime, view: market.aiView } : null)}</market>
 <client>${JSON.stringify(client)}</client>
+<situation>${JSON.stringify(draft.situation || null)}</situation>
 <guidelines>${JSON.stringify(rules.map((r) => ({ id: r.id, text: r.text })))}</guidelines>
-<draft>${JSON.stringify({ action: draft.actionLabel, headline: draft.headline, rationale: draft.rationale, items: draft.items, script: draft.script, risks: draft.risks })}</draft>`;
+<draft>${JSON.stringify({ action: draft.actionLabel, headline: draft.headline, rationale: draft.rationale, items: draft.items, questions: draft.questions, holds: draft.holds, script: draft.script, risks: draft.risks })}</draft>`;
     const r = await askJson(POLISH_SCHEMA, content);
     const whyMap = new Map(r.itemWhy.map((x) => [x.productId, x.why]));
     return {
@@ -89,7 +92,7 @@ const INTERPRET_SCHEMA = {
     reply: { type: 'string' },
     activityDelta: { type: 'integer', enum: [-20, -10, 0, 10, 20] },
     boldnessDelta: { type: 'integer', enum: [-20, -10, 0, 10, 20] },
-    forceAction: { anyOf: [{ type: 'string', enum: ['recommend', 'rebalance', 'new_product', 'briefing', 'no_action'] }, { type: 'null' }] },
+    forceAction: { anyOf: [{ type: 'string', enum: Object.keys(ACTIONS) }, { type: 'null' }] },
     removed: { type: 'array', items: { type: 'string' } },
     added: { type: 'array', items: { type: 'string' } },
     scoreDeltas: {
@@ -107,9 +110,9 @@ export async function interpretWithLlm({ text, proposal, market, client, rules, 
   if (!llmEnabled()) return null;
   try {
     const content = `선배 PB의 발언을 해석해 제안 수정 지시와 항목별 점수 변화로 바꾸고, 새봄의 짧은 답변(2~3문장)을 쓰세요.
-발언에 없는 지시를 만들지 말고, 상품 ID는 아래 목록의 값만 쓰세요. 회사 가이드라인과 충돌하는 요청은 답변에서 그 이유를 설명하세요.
+제안 유형(forceAction)은 ${Object.entries(ACTIONS).map(([k, v]) => `${k}=${v}`).join(', ')} 중에서 고릅니다. 발언에 없는 지시를 만들지 말고, 상품 ID는 아래 목록의 값만 쓰세요. 회사 가이드라인과 충돌하는 요청은 답변에서 그 이유를 설명하세요.
 
-<market>${JSON.stringify({ name: market.name, view: market.aiView })}</market>
+<market>${JSON.stringify(market ? { name: market.name, view: market.aiView } : null)}</market>
 <client>${JSON.stringify(client)}</client>
 <guidelines>${JSON.stringify(rules.map((r) => ({ id: r.id, text: r.text })))}</guidelines>
 <proposal>${JSON.stringify({ action: proposal.action, headline: proposal.headline, items: proposal.items.map((i) => ({ id: i.productId, name: i.name, side: i.side })) })}</proposal>

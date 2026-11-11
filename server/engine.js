@@ -1,11 +1,42 @@
 // 규칙 기반 제안 엔진. API 키가 없어도 동작하며, LLM 모드에서도 허용 상품 목록과 초안을 이 엔진이 만든다.
 
+// 현업 제안 기준집의 제안 형태(질문·후보·계산표·할 일·연결·보류)를 PB가 고를 수 있는 유형으로 묶었다.
+// 기존 다섯 유형의 id는 수집된 평가와 승인된 규칙이 쓰고 있으므로 그대로 둔다.
 export const ACTIONS = {
-  recommend: '종목·상품 추천',
-  rebalance: '포트폴리오 리밸런싱',
-  new_product: '신규상품 안내',
-  briefing: '시장·상품 브리핑',
+  recommend: '상품·운용 제안',
+  new_product: '신규·구조화상품 안내',
+  rebalance: '포트폴리오 조정',
+  compare: '선택지 비교',
+  question: '고객 확인 질문',
+  briefing: '정보 브리핑',
+  coaching: '투자 행동 코칭',
+  schedule: '일정·할 일 등록',
+  referral: '전문가 연결',
+  hold: '제안 보류·보호',
+  alert: '내부통제 점검',
   no_action: 'No Action',
+};
+
+export const ACTION_GROUPS = [
+  ['운용 제안', ['recommend', 'new_product', 'rebalance', 'compare']],
+  ['정보·상담', ['question', 'briefing', 'coaching']],
+  ['관리 업무', ['schedule', 'referral', 'alert']],
+  ['보류', ['hold', 'no_action']],
+];
+
+export const ACTION_HINTS = {
+  recommend: '운용·재투자 상품 후보를 제시',
+  new_product: 'ELS·신규 상품을 조건과 함께 안내',
+  rebalance: '비중 축소·매도·교체안',
+  compare: '환매 vs 대출, 연장 vs 전환 등 선택지 계산표',
+  question: '제안 전에 목적·일정·의향부터 확인',
+  briefing: '매매 권유 없이 시장·상품 정보 전달',
+  coaching: '매매 습관·심리 편향에 대한 상담 포인트',
+  schedule: '리마인드·후속 연락·이벤트 등록',
+  referral: '세무·헤리티지 등 전문가 연결',
+  hold: '자금 일정·적합성 때문에 제안을 미루거나 상품을 뺌',
+  alert: '사기 의심·KYC 만료 등 내부통제 업무',
+  no_action: '이번에는 움직이지 않음',
 };
 
 export const SCORE_ITEMS = [
@@ -18,6 +49,43 @@ export const SCORE_ITEMS = [
 
 export const TYPE_LABELS = { stock: '주식', etf: 'ETF', fund: '공모펀드', private: '사모펀드', bond: '채권', els: 'ELS/ELB' };
 export const RISK_LABELS = { 1: '매우 높은 위험', 2: '높은 위험', 3: '다소 높은 위험', 4: '보통 위험', 5: '낮은 위험', 6: '매우 낮은 위험' };
+
+// 평가서에서 PB가 유불리를 표시하는 자산군. 시장 시나리오의 tilts 태그와 같은 이름을 쓴다.
+export const ASSET_VIEWS = {
+  semi: '반도체', ai_tech: 'AI·기술주', value: '가치주', dividend: '배당주', defensive: '방어주', broad: '시장 지수', energy: '에너지',
+  cash_like: '현금성', short_bond: '단기채', long_bond: '장기채', corp_bond: '회사채', gold: '금', usd: '달러 자산', els: 'ELS', private: '사모',
+};
+
+// 안건 하나를 넘어 적용할 규칙의 조건. 시나리오 데이터에서 계산하므로 시장·고객을 추가해도 자동으로 분류된다.
+export const MARKET_TYPES = { high_vol: '고변동 장세', risk_off: '위험회피 국면', risk_on: '위험선호 국면', rates_up: '금리 상승기' };
+export const CLIENT_TYPES = {
+  senior: '만 65세 이상 고객', unprofiled: '투자성향 미진단 고객', funding_need: '12개월 내 미확보 자금 일정이 있는 고객', near_maturity: '6개월 내 만기 자금이 있는 고객',
+  low_contact: '잦은 연락을 원하지 않는 고객', high_net: '금융자산 5억 원 이상 고객', aggressive: '적극·공격 투자성향 고객', conservative: '안정 투자성향 고객',
+};
+
+export function marketTypes(market) {
+  const r = market.regime || {};
+  const out = [];
+  if (r.vol === 'high' || r.vol === 'extreme') out.push('high_vol');
+  if (r.risk < 0) out.push('risk_off');
+  if (r.risk > 0) out.push('risk_on');
+  if (r.rates === 'up') out.push('rates_up');
+  return out;
+}
+
+export function clientTypes(client) {
+  const events = client.events || [];
+  const out = [];
+  if (client.profile?.age >= 65) out.push('senior');
+  if (!client.riskGrade) out.push('unprofiled');
+  else if (client.riskGrade <= 2) out.push('aggressive');
+  else if (client.riskGrade >= 4) out.push('conservative');
+  if (events.some((e) => e.months >= 0 && e.months <= 12 && e.funded === false)) out.push('funding_need');
+  if (events.some((e) => e.type === 'maturity' && e.months >= 0 && e.months <= 6)) out.push('near_maturity');
+  if (client.contactLow) out.push('low_contact');
+  if ((client.totalAssets || 0) >= 50000) out.push('high_net');
+  return out;
+}
 
 const THEME_LABELS = { semi: '반도체', ai_tech: 'AI·기술주', defense: '방산', ev: '전기차' };
 const CONCENTRATION_THEMES = ['semi', 'ai_tech', 'defense', 'ev'];
@@ -42,10 +110,10 @@ const GROUP_WORDS = [
   { re: /장기채/, match: (p) => p.tags.includes('long_bond') },
 ];
 
-const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
-const round5 = (v) => Math.round(v / 5) * 5;
-const pct = (v) => `${v > 0 ? '+' : ''}${Math.round(v)}%`;
-const money = (m) => {
+export const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
+export const round5 = (v) => Math.round(v / 5) * 5;
+export const pct = (v) => `${v > 0 ? '+' : ''}${Math.round(v)}%`;
+export const money = (m) => {
   if (m >= 10000) {
     const eok = m / 10000;
     return `${Number.isInteger(eok) ? eok : eok.toFixed(1)}억 원`;
@@ -79,22 +147,40 @@ export function productMove(product, market) {
 export function enrichHoldings(client, market, products) {
   const byId = new Map(products.map((p) => [p.id, p]));
   return client.holdings.map((h) => {
-    const p = byId.get(h.productId) || { id: h.productId, name: h.productId, tags: [], type: 'etf', risk: 3 };
+    // 상품 목록에 없는 보유(WRAP·예금 등)는 안건 데이터가 이름과 성격을 직접 준다.
+    const p = byId.get(h.productId) || { id: h.productId, name: h.name || h.productId, tags: h.tags || [], type: h.type || 'etf', risk: h.risk || 3 };
     const move = productMove(p, market);
     const current = ((1 + h.baseReturn / 100) * (1 + move / 100) - 1) * 100;
     return { ...h, name: p.name, type: p.type, risk: p.risk, tags: p.tags, region: p.region, move: Math.round(move * 10) / 10, currentReturn: Math.round(current) };
   });
 }
 
-function ruleOf(rules, type) {
+export function ruleOf(rules, type) {
   return rules.find((r) => r.rule?.type === type);
 }
 
-function ruleMatches(when, scenario) {
+export function ruleMatches(when, scenario) {
   if (!when) return true;
-  if (when.market && when.market !== scenario.market.id) return false;
-  if (when.client && when.client !== scenario.client.id) return false;
+  if (when.case && when.case !== scenario.caseId) return false;
+  if (when.detector && when.detector !== scenario.detector) return false;
+  if (when.market && when.market !== scenario.market?.id) return false;
+  if (when.client && when.client !== scenario.client?.id) return false;
+  if (when.marketType && !(scenario.market && marketTypes(scenario.market).includes(when.marketType))) return false;
+  if (when.clientType && !(scenario.client && clientTypes(scenario.client).includes(when.clientType))) return false;
   return true;
+}
+
+// 안건을 직접 지정한 규칙이 유형 규칙보다 앞선다.
+export const specificity = (rule) => (rule.when?.case ? 4 : 0) + (rule.when?.market ? 2 : 0) + (rule.when?.client ? 2 : 0) + (rule.when?.detector ? 1 : 0) + (rule.when?.marketType ? 1 : 0) + (rule.when?.clientType ? 1 : 0);
+
+// 승인된 시장 판단 보정을 시나리오에 얹는다. 원본 시나리오는 그대로 두어 버전별 재현이 가능하다.
+export function adjustedMarket(market, client, rules) {
+  const views = rules.filter((r) => r.rule?.type === 'marketView' && ruleMatches(r.rule.when, { market, client }));
+  if (!views.length) return market;
+  const tilts = { ...market.tilts };
+  for (const r of views) for (const [tag, v] of Object.entries(r.rule.tilts || {})) tilts[tag] = clamp((tilts[tag] || 0) + v, -2, 2);
+  const aiView = market.aiView && { ...market.aiView, points: [...(market.aiView.points || []), ...views.map((r) => r.text)] };
+  return { ...market, tilts, aiView };
 }
 
 export function analyzeClient(client, market, products, rules) {
@@ -189,7 +275,7 @@ function decideAction(ctx) {
     return { action: overrides.forceAction === 'no_action' ? 'no_action' : 'briefing', notes, cite: needsProfile };
   }
   if (overrides.forceAction) return { action: overrides.forceAction, notes };
-  const pref = rules.find((r) => r.rule?.type === 'actionPreference' && ruleMatches(r.rule.when, scenario));
+  const pref = rules.filter((r) => r.rule?.type === 'actionPreference' && ruleMatches(r.rule.when, scenario)).sort((a, b) => specificity(b.rule) - specificity(a.rule))[0];
   if (pref) return { action: pref.rule.action, notes, cite: pref };
 
   if (analysis.fenceEvent || analysis.concentrated.length) return { action: 'rebalance', notes };
@@ -253,7 +339,7 @@ function blockedReason(p, ctx) {
   return null;
 }
 
-function pickProducts(ctx, n, filter = () => true) {
+export function pickProducts(ctx, n, filter = () => true) {
   const pool = allowedProducts(ctx).filter(filter);
   const ranked = pool
     .map((p) => ({ p, s: scoreProduct(p, ctx) }))
@@ -272,9 +358,9 @@ function pickProducts(ctx, n, filter = () => true) {
   return picks;
 }
 
-const notEls = (p) => !p.tags.includes('els') && !p.tags.includes('els_pp');
+export const notEls = (p) => !p.tags.includes('els') && !p.tags.includes('els_pp');
 
-function reasonFor(p, ctx) {
+export function reasonFor(p, ctx) {
   const { market, client } = ctx;
   const bits = [];
   const posTags = p.tags.filter((t) => (market.tilts?.[t] || 0) >= 0.5);
@@ -286,7 +372,7 @@ function reasonFor(p, ctx) {
   return `${p.desc}. ${bits.join(', ')}.`;
 }
 
-function toItem(p, side, weightText, why) {
+export function toItem(p, side, weightText, why) {
   return { productId: p.id, name: p.name, type: p.type, typeLabel: TYPE_LABELS[p.type], risk: p.risk, riskLabel: RISK_LABELS[p.risk], side, weightText, why };
 }
 
@@ -398,7 +484,7 @@ function clientRead(ctx) {
   return { summary, points, unknowns: client.unknowns || [] };
 }
 
-function buildRisks(items, ctx) {
+export function buildRisks(items, ctx) {
   const { client, analysis } = ctx;
   const risks = new Set();
   const elder = ruleOf(ctx.rules, 'elderCare')?.rule;
@@ -486,9 +572,10 @@ function scriptFor(action, ctx, items) {
   return `${name}, ${analysis.maturity ? analysis.maturity.title + ' 자금 운용을 ' : '현재 시장 상황에 맞춘 운용을 '}준비했습니다. ${lead ? lead + ' 중심으로 ' : ''}기대효과와 손실 가능성을 함께 설명드리겠습니다.`;
 }
 
-export function buildProposal({ market, client, products, rules = [], traits = { activity: 50, boldness: 50 }, overrides = {} }) {
+export function buildProposal({ market: rawMarket, client, products, rules = [], traits = { activity: 50, boldness: 50 }, overrides = {} }) {
+  const market = adjustedMarket(rawMarket, client, rules);
   const scenario = { market, client };
-  const applied = rules.filter((r) => r.rule?.type === 'traitShift' && ruleMatches(r.rule.when, scenario));
+  const applied = rules.filter((r) => ['traitShift', 'marketView'].includes(r.rule?.type) && ruleMatches(r.rule.when, scenario));
   const finalTraits = {
     activity: clamp(traits.activity + (overrides.activityDelta || 0) + applied.reduce((s, r) => s + (r.rule.activity || 0), 0)),
     boldness: clamp(traits.boldness + (overrides.boldnessDelta || 0) + applied.reduce((s, r) => s + (r.rule.boldness || 0), 0)),
@@ -561,6 +648,13 @@ export function interpretFeedback(text, products) {
 
     // 활동 유형
     if (/no ?action|노 ?액션|아무것도|가만히|하지 말자|움직이지/i.test(c) && !/아니|않/.test(c)) out.forceAction = 'no_action';
+    else if (/보류|미루|나중에 제안|제안하지 말/.test(c) && !/아니|않/.test(c)) out.forceAction = 'hold';
+    else if (/(먼저|우선).{0,8}(물어|여쭤|확인)|질문부터|확인부터|파악부터/.test(c) && !removing) out.forceAction = 'question';
+    else if (/비교표|비교해|선택지/.test(c) && !removing) out.forceAction = 'compare';
+    else if (/세무사|세무 ?전문가|헤리티지|전문가.{0,4}연결/.test(c) && !removing) out.forceAction = 'referral';
+    else if (/리마인드|일정.{0,4}등록|할 ?일로|알림만/.test(c) && !removing) out.forceAction = 'schedule';
+    else if (/코칭|습관|심리.{0,4}(다뤄|짚)/.test(c) && !removing) out.forceAction = 'coaching';
+    else if (/사기|보이스피싱|리딩방|소비자보호/.test(c) && !removing) out.forceAction = 'alert';
     else if (/브리핑|설명만|안내만|시황 설명/.test(c) && !removing) out.forceAction = 'briefing';
     else if (/리밸런싱|비중 조정|교체 매매|갈아타/.test(c) && !removing) out.forceAction = 'rebalance';
     else if (/(ELS|ELB|신규 ?상품).{0,8}(안내|제안|소개)/i.test(c) && !removing) out.forceAction = 'new_product';
@@ -637,6 +731,8 @@ export function composeReply(interp, before, after, products, ctx = {}) {
   if (!lines.length) lines.push('말씀을 기록했습니다. 제가 알아들을 수 있는 수정 지시는 없어서 제안서는 그대로 두었습니다. 활동 유형, 적극성, 빼거나 넣을 상품을 말씀해 주시면 바로 고쳐 보겠습니다.');
   return lines.join(' ');
 }
+
+export { blockedReason };
 
 export function blockedAdds(interp, ctx) {
   const { products } = ctx;

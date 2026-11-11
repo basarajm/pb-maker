@@ -28,7 +28,34 @@ export function addVersion(db, { layer, pbId = null, items, changes, note, autho
   const version = nextVersion(prev?.version, major);
   db.prepare(`INSERT INTO guideline_versions (layer, pb_id, version, items, changes, note, author, created_at) VALUES (?,?,?,?,?,?,?,?)`)
     .run(layer, pbId, version, JSON.stringify(items), JSON.stringify(changes), note, author, now());
+  syncCandidates(db, layer, pbId, items);
   return latest(db, layer, pbId);
+}
+
+// 후보 상태는 항목이 현재 버전에 남아 있는지에 맞춘다. 복원과 삭제 모두 여기를 지난다.
+function syncCandidates(db, layer, pbId, items) {
+  const ids = new Set(items.map((i) => i.id));
+  const set = db.prepare('UPDATE candidates SET status=? WHERE id=?');
+  for (const c of db.prepare('SELECT id, status, item_id FROM candidates WHERE layer=? AND pb_id IS ? AND item_id IS NOT NULL').all(layer, pbId)) {
+    if (ids.has(c.item_id)) {
+      if (c.status !== 'approved') set.run('approved', c.id);
+    } else if (c.status === 'approved') set.run('reverted', c.id);
+  }
+}
+
+// 항목 연결이 없던 시기에 승인한 후보를 승인 당시 버전의 변경 내역으로 잇는다.
+export function linkCandidates(db) {
+  const rows = db.prepare(`SELECT * FROM candidates WHERE status='approved' AND item_id IS NULL AND applied_version IS NOT NULL`).all();
+  const set = db.prepare('UPDATE candidates SET item_id=? WHERE id=?');
+  for (const r of rows) {
+    const v = history(db, r.layer, r.pb_id).find((x) => x.version === r.applied_version);
+    const change = v?.changes.find((c) => c.op === 'add' && c.text === r.text);
+    if (change) set.run(change.id, r.id);
+  }
+  for (const { layer, pb_id: pbId } of db.prepare('SELECT DISTINCT layer, pb_id FROM candidates').all()) {
+    const cur = latest(db, layer, pbId);
+    if (cur) syncCandidates(db, layer, pbId, cur.items);
+  }
 }
 
 export function seedCompany(db, items) {
@@ -42,7 +69,9 @@ export function seedCompany(db, items) {
   });
 }
 
-function nextItemId(items, prefix) {
+// 복원으로 빠진 번호도 다시 쓰지 않는다. 같은 번호가 이력과 인용에서 다른 항목을 가리키면 추적할 수 없다.
+function nextItemId(db, layer, pbId, prefix) {
+  const items = history(db, layer, pbId).flatMap((v) => v.items);
   const nums = items.map((i) => Number(String(i.id).split('-')[1])).filter(Number.isFinite);
   return `${prefix}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
 }
@@ -53,7 +82,7 @@ export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, 
   const prefix = layer === 'company' ? 'G' : 'P';
   const changes = [];
   if (op === 'add') {
-    const item = { id: nextItemId(items, prefix), category: category || '기타', text, layer };
+    const item = { id: nextItemId(db, layer, pbId, prefix), category: category || '기타', text, layer };
     if (rule) item.rule = rule;
     items.push(item);
     changes.push({ op, id: item.id, text, evidence });
@@ -68,21 +97,83 @@ export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, 
     changes.push({ op, id: itemId, before: items[i].text });
     items.splice(i, 1);
   } else throw new Error('알 수 없는 변경 유형입니다');
-  return addVersion(db, { layer, pbId, items, changes, note: note || changes.map((c) => `${c.op} ${c.id}`).join(', '), author });
+  return addVersion(db, { layer, pbId, items, changes, note: note || '', author });
 }
 
-export function rollback(db, { layer, pbId = null, version, author }) {
-  const target = history(db, layer, pbId).find((v) => v.version === version);
-  if (!target) throw new Error('해당 버전을 찾을 수 없습니다');
+export const INITIAL = 'initial';
+
+function diffItems(from, to) {
+  const before = new Map(from.map((i) => [i.id, i]));
+  const after = new Map(to.map((i) => [i.id, i]));
+  return {
+    removed: from.filter((i) => !after.has(i.id)),
+    restored: to.filter((i) => !before.has(i.id)),
+    changed: to.filter((i) => before.has(i.id) && (before.get(i.id).text !== i.text || before.get(i.id).category !== i.category)).map((i) => ({ ...i, before: before.get(i.id).text })),
+  };
+}
+
+// 이전 버전을 지우지 않고, 그 시점의 항목을 담은 새 버전을 쌓는다. PB 취향은 항목이 하나도 없던 시점으로도 돌아갈 수 있다.
+export function rollback(db, { layer, pbId = null, version, author, reason, expected }) {
+  const cur = latest(db, layer, pbId);
+  const initial = layer === 'pb' && version === INITIAL;
+  const target = initial ? { items: [] } : history(db, layer, pbId).find((v) => v.version === version);
+  if (!cur || !target) throw new Error('해당 버전을 찾을 수 없습니다');
+  if (expected && cur.version !== expected) throw new Error('그 사이 새 버전이 생겼습니다. 이력을 다시 확인해 주세요');
+  const diff = diffItems(cur.items, target.items);
+  if (!diff.removed.length && !diff.restored.length && !diff.changed.length) throw new Error('현재 내용과 같아 되돌릴 것이 없습니다');
+  const label = initial ? '초기 상태' : `v${version}`;
+  const brief = ({ id, text, category }) => ({ id, text, category });
   return addVersion(db, {
     layer,
     pbId,
     items: target.items,
-    changes: [{ op: 'rollback', id: `v${version}`, text: `v${version} 내용으로 복원` }],
-    note: `v${version}으로 복원`,
+    changes: [
+      { op: 'rollback', id: label, text: `${label} 시점으로 복원`, reason },
+      ...diff.removed.map((i) => ({ op: 'revert', ...brief(i) })),
+      ...diff.restored.map((i) => ({ op: 'restore', ...brief(i) })),
+      ...diff.changed.map((i) => ({ op: 'edit', ...brief(i), before: i.before })),
+    ],
+    note: `${label} 시점으로 복원: ${reason}`,
     author,
     major: true,
   });
+}
+
+export function versionById(db, id) {
+  return rowToVersion(db.prepare('SELECT * FROM guideline_versions WHERE id=?').get(id));
+}
+
+const kindOf = (v) => {
+  if (v.changes.some((c) => c.op === 'rollback')) return 'rollback';
+  if (v.changes.some((c) => c.evidence)) return 'feedback';
+  return v.author === '시스템' ? 'seed' : 'manual';
+};
+
+// 버전마다 무엇이 왜 바뀌었는지, 지금도 적용 중인지, 이 시점으로 돌아가면 무엇이 달라지는지를 함께 돌려준다.
+export function timeline(db, layer, pbId = null) {
+  const versions = history(db, layer, pbId);
+  const cur = versions[0];
+  const active = new Set((cur?.items || []).map((i) => i.id));
+  const cands = new Map(db.prepare('SELECT id, item_id, status FROM candidates WHERE layer=? AND pb_id IS ? AND item_id IS NOT NULL').all(layer, pbId).map((c) => [c.item_id, c]));
+  return versions.map((v, idx) => {
+    const known = new Map([...(versions[idx + 1]?.items || []), ...v.items].map((i) => [i.id, i]));
+    return {
+      ...v,
+      kind: kindOf(v),
+      current: idx === 0,
+      changes: v.changes.map((c) => {
+        const item = known.get(c.id);
+        const cand = c.op === 'add' && cands.get(c.id);
+        return { ...c, category: c.category || item?.category, auto: !!item?.rule, active: active.has(c.id), feedbackCount: c.evidence?.feedbackIds?.length || 0, candidateId: cand?.id, candidateStatus: cand?.status };
+      }),
+      restore: idx === 0 ? null : diffItems(cur.items, v.items),
+    };
+  });
+}
+
+export function initialRestore(db, pbId) {
+  const cur = latest(db, 'pb', pbId);
+  return cur?.items.length ? diffItems(cur.items, []) : null;
 }
 
 // 제안 생성에 쓰는 규칙 세트. PB 취향은 회사정책을 덮어쓰지 못하도록 뒤에 붙이고, 금지·한도 규칙은 회사정책 것만 인정한다.

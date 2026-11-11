@@ -114,7 +114,42 @@ export function openDb(file) {
   `);
   // 이전 버전 DB에는 비밀번호 칸이 없다.
   if (!db.prepare('PRAGMA table_info(pbs)').all().some((c) => c.name === 'pin_hash')) db.exec('ALTER TABLE pbs ADD COLUMN pin_hash TEXT');
+  // 시장 판단 의견 칸이 없던 DB의 평가는 빈 값으로 남겨 집계에서 뺀다.
+  if (!db.prepare('PRAGMA table_info(feedback)').all().some((c) => c.name === 'market_view')) db.exec(`ALTER TABLE feedback ADD COLUMN market_view TEXT NOT NULL DEFAULT '{}'`);
+  // 안건 단위 전환: 시장×고객 평가는 'm1:c02' 형태의 안건 id로 이어 쓴다.
+  const addCol = (table, col, def) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  addCol('sessions', 'case_id', 'TEXT');
+  addCol('feedback', 'case_id', 'TEXT');
+  db.exec(`UPDATE sessions SET case_id = market_id || ':' || client_id WHERE case_id IS NULL`);
+  db.exec(`UPDATE feedback SET case_id = market_id || ':' || client_id WHERE case_id IS NULL`);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_sessions_case ON sessions(pb_id, case_id)');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_feedback_case ON feedback(case_id)');
+  db.exec(`CREATE TABLE IF NOT EXISTS case_baselines (case_id TEXT NOT NULL, company_version TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (case_id, company_version))`);
+  // 기준집에 맞춘 평가 항목. 이전 평가는 빈 값으로 남아 해당 집계에서 빠진다.
+  addCol('feedback', 'trigger_view', `TEXT NOT NULL DEFAULT ''`);
+  addCol('feedback', 'threshold_views', `TEXT NOT NULL DEFAULT '{}'`);
+  addCol('feedback', 'components', `TEXT NOT NULL DEFAULT '{}'`);
+  addCol('feedback', 'conflict_choice', `TEXT NOT NULL DEFAULT '{}'`);
+  addCol('feedback', 'execution', `TEXT NOT NULL DEFAULT ''`);
+  addCol('feedback', 'timing', `TEXT NOT NULL DEFAULT ''`);
+  addCol('feedback', 'baseline_meta', `TEXT NOT NULL DEFAULT '{}'`);
+  // 승인한 후보가 만든 항목을 이어 두어야 복원 때 후보 상태를 맞출 수 있다.
+  if (!db.prepare('PRAGMA table_info(candidates)').all().some((c) => c.name === 'item_id')) db.exec('ALTER TABLE candidates ADD COLUMN item_id TEXT');
   return db;
+}
+
+export function inTx(db, fn) {
+  db.exec('BEGIN');
+  try {
+    const r = fn();
+    db.exec('COMMIT');
+    return r;
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
 }
 
 export const now = () => new Date().toISOString();
