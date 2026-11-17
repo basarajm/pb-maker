@@ -136,8 +136,15 @@ test('V2: PB 의견 비교는 평가한 안건만 공개하고 우선순위 표�
 test('V2: 정적 화면은 /v2/에서 열리고 기존 화면도 그대로 남아 있다', async () => {
   const t = await setup();
   assert.equal((await fetch(`${t.base}/v2/`)).status, 200);
-  assert.equal((await fetch(`${t.base}/v2`, { redirect: 'manual' })).status, 301);
-  assert.equal((await fetch(`${t.base}/`)).status, 200);
+  assert.equal((await fetch(`${t.base}/v2`, { redirect: 'manual' })).status, 302);
+  // 기본 주소는 V2로 보내고, 기존 화면은 /v1/에 남긴다.
+  const root = await fetch(`${t.base}/`, { redirect: 'manual' });
+  assert.equal(root.status, 302);
+  assert.equal(root.headers.get('location'), '/v2/');
+  const v1 = await fetch(`${t.base}/v1/`);
+  assert.equal(v1.status, 200);
+  assert.ok((await v1.text()).includes('/js/app.js'));
+  assert.equal((await fetch(`${t.base}/v1`, { redirect: 'manual' })).headers.get('location'), '/v1/');
   assert.equal((await fetch(`${t.base}/v2/../../server/app.js`)).status, 404);
   assert.equal(term('수습 PB 새봄의 판단'), 'AI PB의 판단');
   t.close();

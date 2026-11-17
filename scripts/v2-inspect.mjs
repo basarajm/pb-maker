@@ -160,10 +160,12 @@ async function audit(screen) {
 // ---------- 검사 시나리오 ----------
 // C-09 기존 화면 보존
 await step('C-09', async () => {
-  const v1 = await (await fetch(`${BASE}/`)).text();
+  const root = await fetch(`${BASE}/`, { redirect: 'manual' });
+  const v1 = await (await fetch(`${BASE}/v1/`)).text();
   const red = await fetch(`${BASE}/v2`, { redirect: 'manual' });
   const v1js = await (await fetch(`${BASE}/js/app.js`)).text();
-  check('C-09', v1.includes('id="app"') && v1js.includes('수습 PB') && red.status === 301 && red.headers.get('location') === '/v2/', `V1 / ${v1.length}B, /v2 → ${red.status} ${red.headers.get('location')}`);
+  check('C-09', root.headers.get('location') === '/v2/' && v1.includes('id="app"') && v1.includes('/js/app.js') && v1js.includes('수습 PB') && red.headers.get('location') === '/v2/',
+    `/ → ${root.status} ${root.headers.get('location')}, V1 /v1/ ${v1.length}B, /v2 → ${red.status} ${red.headers.get('location')}`);
 });
 
 // C-08 로그인

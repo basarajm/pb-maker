@@ -664,12 +664,14 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
 
   const publicDir = path.join(ROOT, 'public');
   const serveStatic = (urlPath, res) => {
-    if (urlPath === '/v2') {
-      res.writeHead(301, { location: '/v2/' });
+    // 기본 주소는 V2 화면이다. 기존 화면(V1)은 /v1/에서 그대로 쓸 수 있다.
+    const redirect = { '/': '/v2/', '/v2': '/v2/', '/v1': '/v1/' }[urlPath];
+    if (redirect) {
+      res.writeHead(302, { location: redirect });
       return res.end();
     }
-    // 폴더 주소(/v2/)는 그 폴더의 index.html을 연다.
-    const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html');
+    // 폴더 주소(/v2/)는 그 폴더의 index.html을 연다. V1의 자원은 절대 경로(/css, /js)라 /v1/에서도 그대로 읽힌다.
+    const rel = urlPath === '/v1/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html');
     const full = path.resolve(publicDir, rel);
     if (!full.startsWith(publicDir + path.sep) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
