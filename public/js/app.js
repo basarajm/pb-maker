@@ -942,7 +942,6 @@ function evidenceRow(f) {
 async function viewData() {
   if (!state.me.isAdmin) {
     app.innerHTML = shell('data', html`<section class="win"><div class="win-title">데이터·시나리오</div><p>데이터 내보내기와 시나리오 편집은 관리자 권한이 필요합니다. 관리자 코드로 다시 입장해 주세요.</p></section>`);
-    fixShell();
     return;
   }
   const a = await api('/api/assets');
