@@ -256,7 +256,8 @@ summary::-webkit-details-marker { display: none; }
 .score-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .score-row > span { font-size: 13px; }
 .stars { display: flex; align-items: center; }
-.star { width: 30px; height: 36px; padding: 0; border: 0; background: transparent; cursor: pointer; font-size: 24px; line-height: 1; color: var(--line); }
+/* 빈 별도 버튼이므로 배경 대비 3:1 이상(#8B929C, 3.14:1) */
+.star { width: 30px; height: 36px; padding: 0; border: 0; background: transparent; cursor: pointer; font-size: 24px; line-height: 1; color: #8B929C; }
 .star.on { color: #B7791F; }
 .star:disabled { cursor: default; }
 .lbl { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
@@ -301,7 +302,7 @@ summary::-webkit-details-marker { display: none; }
 .bubble.first { padding: 10px 12px; font-size: 14px; line-height: 1.55; max-width: none; }
 .bubble-row.me .bubble { border-radius: 12px 4px 12px 12px; background: var(--green); color: #fff; }
 .chat-foot { padding: 14px 20px 16px; border-top: 1px solid var(--line2); display: flex; flex-direction: column; gap: 10px; }
-.sugg { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--text); font-size: 13px; cursor: pointer; }
+.sugg { min-height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--text); font-size: 13px; cursor: pointer; }
 .compose { display: flex; align-items: flex-end; gap: 8px; }
 .compose label { flex: 1; display: flex; min-width: 0; }
 .compose textarea { flex: 1; min-width: 0; resize: none; }

@@ -29,11 +29,13 @@ async function api(path, body, opts = {}) {
     keepalive: !!opts.keepalive,
   });
   const data = await res.json().catch(() => ({}));
+  // 서버가 알려 준 오류(잘못된 비밀번호, 빈칸 등)는 안내만 하고 콘솔 오류로 남기지 않는다.
+  const fail = (msg) => Object.assign(new Error(msg), { handled: true, status: res.status });
   if (res.status === 401) {
     logout();
-    throw new Error(data.error || '다시 입장해 주세요');
+    throw fail(data.error || '다시 입장해 주세요');
   }
-  if (!res.ok) throw new Error(data.error || '요청에 실패했습니다');
+  if (!res.ok) throw fail(data.error || '요청에 실패했습니다');
   return data;
 }
 
@@ -46,7 +48,12 @@ function toast(msg) {
   toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
 }
 const guard = (fn) => async (...a) => {
-  try { return await fn(...a); } catch (e) { toast(e.message); console.error(e); }
+  try {
+    return await fn(...a);
+  } catch (e) {
+    toast(e.message);
+    if (!e.handled) console.error(e);
+  }
 };
 
 function logout() {
@@ -444,12 +451,13 @@ function panelHtml(R) {
   return html`<aside id="eval-panel" class="card panel" aria-label="평가">${R.mode === 'chat' ? chatPanel(R) : evalPanel(R)}</aside>`;
 }
 
-// 버튼 id는 다시 그린 뒤 포커스를 되돌리는 데 쓴다. 값에 공백·기호가 있어도 되도록 순번으로 만든다.
+// 버튼 id는 다시 그린 뒤 포커스를 되돌리는 데 쓴다. 영문 값(제안 형태 등)은 값으로, 한글·기호 값은 순번으로 만들어 화면 안에서 겹치지 않게 한다.
+const btnId = (group, v, i) => (/^[a-z_]+$/i.test(String(v)) ? `${group}-${v}` : `${group}-${i}`);
 function segBtns(group, opts, cur, dis) {
-  return opts.map(([v, l], i) => html`<button type="button" id="${group}-${i}" data-act="${group}" data-v="${v}" aria-pressed="${String(cur === v)}" ${attr(dis, 'disabled')}>${l}</button>`);
+  return opts.map(([v, l], i) => html`<button type="button" id="${btnId(group, v, i)}" data-act="${group}" data-v="${v}" aria-pressed="${String(cur === v)}" ${attr(dis, 'disabled')}>${l}</button>`);
 }
 function chipBtns(group, opts, cur, dis, aiMark) {
-  return opts.map(([v, l], i) => html`<button type="button" class="chip" id="${group}-${i}" data-act="${group}" data-v="${v}" aria-pressed="${String(cur === v)}" ${attr(dis, 'disabled')}>${l}${aiMark === v ? html`<span class="ai-mark">AI PB</span>` : ''}</button>`);
+  return opts.map(([v, l], i) => html`<button type="button" class="chip" id="${btnId(group, v, i)}" data-act="${group}" data-v="${v}" aria-pressed="${String(cur === v)}" ${attr(dis, 'disabled')}>${l}${aiMark === v ? html`<span class="ai-mark">AI PB</span>` : ''}</button>`);
 }
 
 function evalPanel(R) {
