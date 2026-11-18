@@ -8,6 +8,7 @@ import { ACTIONS, ACTION_GROUPS, ACTION_HINTS, SCORE_ITEMS, TYPE_LABELS, RISK_LA
 import { allFeedback, summarizeScenario, deriveCandidates, saveCandidates, listCandidates, reviewSummary, THRESHOLDS } from './analysis.js';
 import { llmEnabled, polishProposal, interpretWithLlm } from './llm.js';
 import { buildCaseProposal, caseClients, components as proposalComponents, retype, CATEGORIES, NATURES, CONFLICTS, EXECUTION_MODES, TIMINGS, TRIGGER_VIEWS } from './cases.js';
+import { registerV2 } from './v2.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8'));
@@ -20,7 +21,7 @@ const SECURITY_HEADERS = {
   'referrer-policy': 'no-referrer',
   'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
 };
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.otf': 'font/otf', '.ttf': 'font/ttf', '.json': 'application/json', '.md': 'text/plain; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp' };
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -263,28 +264,31 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     };
   });
 
-  route('POST', '/api/sessions', async ({ me, body }) => {
-    const k = caseOf(body.caseId || `${body.marketId}:${body.clientId}`);
+  // 안건을 열 때 쓰는 세션 행을 돌려준다. 세션 행은 기준안·대화를 담는 그릇일 뿐이고, V2 안건 상태(미평가/평가 완료)는 제출 여부로만 정한다.
+  async function openSessionRow(me, caseId, restart = false) {
+    const k = caseOf(caseId);
     const open = db.prepare(`SELECT * FROM sessions WHERE pb_id=? AND case_id=? ORDER BY id DESC LIMIT 1`).get(me.id, k.id);
     const version = G.latest(db, 'company').version;
     const pbVersion = G.latest(db, 'pb', me.id)?.version || null;
-    if (open && (open.status === 'open' || !body.restart)) {
+    if (open && (open.status === 'open' || !restart)) {
       // 대화 전이면 잃을 내용이 없으므로 현재 정책의 기준안으로 바꾼다. 되돌린 규칙이 계속 보이지 않게 하기 위해서다.
       const talked = db.prepare(`SELECT 1 FROM messages WHERE session_id=? AND role='pb' LIMIT 1`).get(open.id);
       if (open.status === 'open' && open.company_version !== version && !talked) {
         const fresh = JSON.stringify(await baselineFor(k.id, version));
         db.prepare(`UPDATE sessions SET company_version=?, pb_version=?, baseline=?, current=? WHERE id=? AND status='open'`).run(version, pbVersion, fresh, fresh, open.id);
         addMessage(open.id, 'system', `기준안 갱신 · 회사정책 v${version}`);
-        return sessionView(db.prepare('SELECT * FROM sessions WHERE id=?').get(open.id));
+        return db.prepare('SELECT * FROM sessions WHERE id=?').get(open.id);
       }
-      return sessionView(open);
+      return open;
     }
     const baseline = await baselineFor(k.id, version);
     const r = db.prepare(`INSERT INTO sessions (pb_id, market_id, client_id, case_id, company_version, pb_version, baseline, current, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
       .run(me.id, k.marketId || '', k.clientId || '', k.id, version, pbVersion, JSON.stringify(baseline), JSON.stringify(baseline), now());
     addMessage(r.lastInsertRowid, 'system', `안건 시작 · 회사정책 v${version}`);
-    return sessionView(db.prepare('SELECT * FROM sessions WHERE id=?').get(r.lastInsertRowid));
-  });
+    return db.prepare('SELECT * FROM sessions WHERE id=?').get(r.lastInsertRowid);
+  }
+
+  route('POST', '/api/sessions', async ({ me, body }) => sessionView(await openSessionRow(me, body.caseId || `${body.marketId}:${body.clientId}`, !!body.restart)));
 
   route('GET', '/api/sessions/:id', ({ me, params }) => sessionView(getSession(Number(params[0]), me)));
 
@@ -293,6 +297,11 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     if (s.status !== 'open') throw new HttpError(400, '이미 제출한 평가입니다');
     const text = String(body.text || '').trim().slice(0, 2000);
     if (!text) throw new HttpError(400, '내용을 입력해 주세요');
+    return chatTurn(s, text);
+  });
+
+  // PB 발언 한 번을 해석해 제안서를 고친다. V1 상담실 대화와 V2 'AI와 제안서 고치기'가 함께 쓴다.
+  async function chatTurn(s, text) {
     addMessage(s.id, 'pb', text);
     const k = caseOf(s.case_id);
     const { market: m, client: c } = caseScene(k);
@@ -318,7 +327,7 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     addMessage(s.id, 'ai', reply, { expression, revised: changed(interp), interp });
     db.prepare('UPDATE sessions SET current=?, overrides=?, live_scores=? WHERE id=?').run(JSON.stringify(after), JSON.stringify(overrides), JSON.stringify(live), s.id);
     return { reply, expression, revised: changed(interp), proposal: after, liveScores: live, overrides, interp };
-  });
+  }
 
   const readMarketView = (raw = {}) => {
     const stance = Math.max(-1, Math.min(1, Math.trunc(Number(raw.stance) || 0)));
@@ -648,9 +657,21 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     return { ok: true };
   });
 
+  registerV2({
+    route, db, HttpError, caseOf, caseMeta, caseScene, clientView, sessionView, getSession, normalize, draftFor, addMessage, openSessionRow, chatTurn,
+    products, markets, clients, caseData, paramTable, canSeeAnswers, isArchived, readJson,
+  });
+
   const publicDir = path.join(ROOT, 'public');
   const serveStatic = (urlPath, res) => {
-    const rel = urlPath === '/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '');
+    // 기본 주소는 V2 화면이다. 기존 화면(V1)은 /v1/에서 그대로 쓸 수 있다.
+    const redirect = { '/': '/v2/', '/v2': '/v2/', '/v1': '/v1/' }[urlPath];
+    if (redirect) {
+      res.writeHead(302, { location: redirect });
+      return res.end();
+    }
+    // 폴더 주소(/v2/)는 그 폴더의 index.html을 연다. V1의 자원은 절대 경로(/css, /js)라 /v1/에서도 그대로 읽힌다.
+    const rel = urlPath === '/v1/' ? 'index.html' : decodeURIComponent(urlPath).replace(/^\/+/, '').replace(/(^|\/)$/, '$1index.html');
     const full = path.resolve(publicDir, rel);
     if (!full.startsWith(publicDir + path.sep) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });

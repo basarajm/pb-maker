@@ -8,7 +8,8 @@
   "scripts": {
     "start": "node server/index.js",
     "demo": "node scripts/seed-demo.js && node --env-file-if-exists=.env.demo server/index.js",
-    "test": "node --test --test-force-exit --test-timeout=20000 test/engine.test.js test/api.test.js"
+    "test": "node --test --test-force-exit --test-timeout=20000 test/engine.test.js test/api.test.js test/v2.test.js",
+    "inspect:v2": "node scripts/v2-inspect.mjs"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^1.3.0"
