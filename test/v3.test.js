@@ -158,3 +158,22 @@ test('V3: 정적 화면은 /v3/에서 열리고 기존 /v2/·/api/v2/ 호환 및
   assert.equal(term('수습 PB 새봄의 판단'), 'AI PB의 판단');
   t.close();
 });
+
+test('V3: 2단계 고객분석·제안리스트 평가(proposalCheck/situationCheck/annotations)가 정상 저장된다', async () => {
+  const t = await setup();
+  const a = await t.login('시안검증PB');
+  const rv = await t.call(a, '/api/v3/review', { caseId: 'A01-1' });
+  const res = await t.call(a, `/api/v3/sessions/${rv.session.id}/submit`, {
+    proposalCheck: { meaning: 'very', basis: 'ok', aiPick: 'A', pick: 'A', pickWhy: '예수금 방치 해소가 시급', reason: '적절한 확인 질문입니다', better: '' },
+    situationCheck: { accuracy: 'ok', enough: 'ok', grasp: 'ok', miss: '' },
+    annotations: [{ id: 'n1', kind: 'customer', quote: '맞벌이 회계사', comment: '최근 육아휴직 예정 확인', mode: 'text', time: Date.now() }],
+    form: { meaning: 'very', basis: 'ok', pick: 'A', pickWhy: '예수금 방치 해소가 시급', reason: '적절한 확인 질문입니다' },
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.status, 'done');
+  assert.equal((await board(t, a))['A01-1'].status, 'done');
+  const back = await t.call(a, '/api/v3/review', { caseId: 'A01-1' });
+  assert.equal(back.status, 'done');
+  assert.equal(back.submittedForm.pick, 'A');
+  t.close();
+});

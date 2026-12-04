@@ -295,32 +295,69 @@ export function registerV3(ctx) {
     const k = caseOf(s.case_id);
     const baseline = normalize(parse(s.baseline), k);
     const final = normalize(parse(s.current), k);
-    if (!PRIORITIES.includes(body.priority)) throw new HttpError(400, '이 안건을 얼마나 우선해서 다뤄야 할지 골라 주세요');
-    if (!TRIGGER_VIEWS[body.triggerView]) throw new HttpError(400, '알림 시점이 적절했는지 골라 주세요');
+    const pc = body.proposalCheck && typeof body.proposalCheck === 'object' ? body.proposalCheck : null;
+    const sc = body.situationCheck && typeof body.situationCheck === 'object' ? body.situationCheck : null;
+    const MEANING_SET = new Set(['very', 'some', 'little', 'none']);
+    const BASIS_SET = new Set(['ok', 'some', 'many']);
+
+    let priority;
+    let triggerView;
     const thresholdViews = {};
-    for (const t of baseline.situation?.thresholds || []) {
-      const v = body.thresholdViews?.[t.id];
-      if (!v || v.dir == null) throw new HttpError(400, `${t.id} ${t.label} 수치가 적절한지 골라 주세요`);
-      const dir = Math.sign(Number(v.dir) || 0);
-      let value = null;
-      if (dir) {
-        value = Number(String(v.value ?? '').replace(/[,\s]/g, ''));
-        if (String(v.value ?? '').trim() === '' || !Number.isFinite(value)) throw new HttpError(400, `${t.label} 제안값을 숫자로 적어 주세요`);
-      }
-      thresholdViews[t.id] = { dir, value };
-    }
     const scores = {};
-    for (const item of V3_SCORE_ITEMS) {
-      const v = Number(body.scores?.[item.id]);
-      if (!Number.isInteger(v) || v < 1 || v > 5) throw new HttpError(400, `${item.label} 별점을 선택해 주세요`);
-      scores[item.id] = v;
+    let comment;
+
+    if (pc) {
+      if (!MEANING_SET.has(pc.meaning)) throw new HttpError(400, '의미있는 영업·고객관리 기회인지 선택해 주세요');
+      if (!BASIS_SET.has(pc.basis)) throw new HttpError(400, '실제 고객 상황·행동 기반 여부를 선택해 주세요');
+      if (!String(pc.pick || '').trim()) throw new HttpError(400, '가장 적합한 제안을 선택해 주세요');
+      priority = PRIORITIES.includes(body.priority) ? body.priority : ({ very: '상', some: '중', little: '하', none: '하' }[pc.meaning] || '중');
+      triggerView = TRIGGER_VIEWS[body.triggerView] ? body.triggerView : (pc.meaning === 'none' ? 'noise' : 'right');
+      for (const t of baseline.situation?.thresholds || []) {
+        const v = body.thresholdViews?.[t.id];
+        if (!v || v.dir == null) { thresholdViews[t.id] = { dir: 0, value: null }; continue; }
+        const dir = Math.sign(Number(v.dir) || 0);
+        const value = dir ? Number(String(v.value ?? '').replace(/[,\s]/g, '')) : null;
+        thresholdViews[t.id] = { dir, value: Number.isFinite(value) ? value : null };
+      }
+      const sitScore = sc?.accuracy === 'ok' ? 5 : sc?.accuracy === 'some' ? 3 : sc?.accuracy === 'many' ? 2 : 4;
+      const fitScore = { very: 5, some: 4, little: 2, none: 1 }[pc.meaning] || 3;
+      const prodScore = pc.aiPick && pc.pick === pc.aiPick ? 5 : 3;
+      const riskScore = pc.basis === 'ok' ? 4 : pc.basis === 'some' ? 3 : 2;
+      const fallbackScores = { client: sitScore, fit: fitScore, product: prodScore, risk: riskScore };
+      for (const item of V3_SCORE_ITEMS) {
+        const v = Number(body.scores?.[item.id]);
+        scores[item.id] = Number.isInteger(v) && v >= 1 && v <= 5 ? v : fallbackScores[item.id];
+      }
+      const rawComment = String(body.comment || pc.reason || pc.pickWhy || pc.better || '').trim();
+      comment = (rawComment || `제안 ${pc.pick} 선택`).slice(0, 2000);
+    } else {
+      if (!PRIORITIES.includes(body.priority)) throw new HttpError(400, '이 안건을 얼마나 우선해서 다뤄야 할지 골라 주세요');
+      if (!TRIGGER_VIEWS[body.triggerView]) throw new HttpError(400, '알림 시점이 적절했는지 골라 주세요');
+      priority = body.priority;
+      triggerView = body.triggerView;
+      for (const t of baseline.situation?.thresholds || []) {
+        const v = body.thresholdViews?.[t.id];
+        if (!v || v.dir == null) throw new HttpError(400, `${t.id} ${t.label} 수치가 적절한지 골라 주세요`);
+        const dir = Math.sign(Number(v.dir) || 0);
+        let value = null;
+        if (dir) {
+          value = Number(String(v.value ?? '').replace(/[,\s]/g, ''));
+          if (String(v.value ?? '').trim() === '' || !Number.isFinite(value)) throw new HttpError(400, `${t.label} 제안값을 숫자로 적어 주세요`);
+        }
+        thresholdViews[t.id] = { dir, value };
+      }
+      for (const item of V3_SCORE_ITEMS) {
+        const v = Number(body.scores?.[item.id]);
+        if (!Number.isInteger(v) || v < 1 || v > 5) throw new HttpError(400, `${item.label} 별점을 선택해 주세요`);
+        scores[item.id] = v;
+      }
+      comment = String(body.comment || '').trim().slice(0, 2000);
+      if (!comment) throw new HttpError(400, '어떤 근거로 평가하셨는지 적어 주세요');
     }
-    const comment = String(body.comment || '').trim().slice(0, 2000);
-    if (!comment) throw new HttpError(400, '어떤 근거로 평가하셨는지 적어 주세요');
     const rules = readRules(body.marketRules);
     // 3번(내가 제안한다면)은 선택 항목이다. 고르지 않으면 AI PB의 선택에 동의한 것으로 기록하고, 고른 적이 있는지 따로 남긴다.
     const proposalAnswered = { action: !!ACTIONS[body.preferredAction], execution: !!EXECUTION_MODES[body.execution], timing: !!TIMINGS[body.timing] };
-    const preferredAction = ACTIONS[body.preferredAction] ? body.preferredAction : baseline.action;
+    const preferredAction = ACTIONS[body.preferredAction] ? body.preferredAction : (pc?.meaning === 'none' ? 'no_action' : baseline.action);
     const execution = EXECUTION_MODES[body.execution] ? body.execution : baseline.mode || 'confirm';
     const timing = TIMINGS[body.timing] ? body.timing : baseline.timing || 'week';
     const ad = Math.max(-2, Math.min(2, Math.trunc(Number(body.activityDelta) || 0)));
@@ -330,15 +367,16 @@ export function registerV3(ctx) {
     const componentsView = { rejected: rejectedIds.map((id) => known.get(id)), missing: String(body.missing || '').trim().slice(0, 500) };
     const removed = rejectedIds.filter((id) => id.startsWith('item:')).map((id) => id.slice(5));
     const form = body.form && typeof body.form === 'object' && JSON.stringify(body.form).length < 60000 ? body.form : null;
-    const v2 = { version: 2, priority: body.priority, scores, proposalAnswered, form };
+    const annotations = Array.isArray(body.annotations) ? body.annotations.slice(0, 50) : undefined;
+    const v2 = { version: 3, priority, scores, proposalAnswered, form, ...(pc ? { proposalCheck: pc } : {}), ...(sc ? { situationCheck: sc } : {}), ...(annotations?.length ? { annotations } : {}) };
     const baselineMeta = { mode: baseline.mode, timing: baseline.timing, detector: k.detector || null };
     const ts = now();
-    const initialSnap = { priority: body.priority, triggerView: body.triggerView, preferredAction, execution, timing, scores, comment, thresholdViews };
+    const initialSnap = { priority, triggerView, preferredAction, execution, timing, scores, comment, thresholdViews, ...(pc ? { proposalCheck: pc } : {}) };
     db.exec('BEGIN');
     try {
       const r = db.prepare(`INSERT INTO feedback (session_id, pb_id, market_id, client_id, case_id, company_version, baseline_action, final_action, preferred_action, scores, activity_delta, boldness_delta, removed, added, comment, principle, market_view, trigger_view, threshold_views, components, conflict_choice, execution, timing, baseline_meta, priority, v2, initial_action, initial_snapshot, revision_count, created_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)`).run(s.id, s.pb_id, s.market_id, s.client_id, k.id, s.company_version, baseline.action, final.action, preferredAction, JSON.stringify(scores), ad, bd, JSON.stringify(removed), '[]', comment,
-        String(body.principle || '').trim().slice(0, 500), JSON.stringify({ stance: 0, up: [], down: [], reason: '' }), body.triggerView, JSON.stringify(thresholdViews), JSON.stringify(componentsView), '{}', execution, timing, JSON.stringify(baselineMeta), body.priority, JSON.stringify(v2), preferredAction, JSON.stringify(initialSnap), ts);
+        String(body.principle || '').trim().slice(0, 500), JSON.stringify({ stance: 0, up: [], down: [], reason: '' }), triggerView, JSON.stringify(thresholdViews), JSON.stringify(componentsView), '{}', execution, timing, JSON.stringify(baselineMeta), priority, JSON.stringify(v2), preferredAction, JSON.stringify(initialSnap), ts);
       const fbId = Number(r.lastInsertRowid);
       db.prepare(`INSERT INTO feedback_revisions (feedback_id, pb_id, case_id, rev_no, kind, company_version, preferred_action, scores, comment, reason, payload, created_at)
         VALUES (?,?,?,1,'initial',?,?,?,?,?,?,?)`).run(fbId, me.id, k.id, s.company_version, preferredAction, JSON.stringify(scores), comment, '최초 블라인드 제출', JSON.stringify(initialSnap), ts);

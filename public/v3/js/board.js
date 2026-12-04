@@ -1,9 +1,19 @@
-// 화면 1: 평가할 안건 보드 + 보관함 + 캠페인 필터 + PB 현장 사례 제보
+// 화면 1: 고객별 평가할 안건 보드 + 보관함 + 캠페인 필터 + PB 현장 사례 제보
 import { html, raw, attr, S, modalRoot, api, toast, guard, ICON, page, registerActions, registerInput, registerChange } from './core.js';
 
-const LIMIT = { todo: 16, done: 12 };
-const rank = (k) => (k.priority ? 0 : k.drafting ? 1 : 2);
+// 검색에 쓰는 계좌번호·연락처는 원본에 없는 항목이며, 시연을 위한 가상 데이터임.
+const DEMO_CLIENTS = {
+  '한○○ · 맞벌이 회계사': { account: '000-101-000001', phone: '010-0000-0101' },
+  '오○○ · 사회초년생 투자자': { account: '000-101-000002', phone: '010-0000-0102' },
+  '김○○ · IT 부장, 8개월 뒤 주택 잔금': { account: '000-101-000003', phone: '010-0000-0103' },
+  '정○○ · 자영업자': { account: '000-101-000004', phone: '010-0000-0104' },
+  '박○○ · 은퇴 교사': { account: '000-101-000005', phone: '010-0000-0105' },
+  '윤○○ · 기업 대표': { account: '000-101-000006', phone: '010-0000-0106' },
+  '최○○ · 고령 고객': { account: '000-101-000007', phone: '010-0000-0107' },
+  '이○○ · 예금 만기 앞둔 첫 방문 고객': { account: '000-101-000008', phone: '010-0000-0108' },
+};
 
+const rank = (k) => (k.priority ? 0 : k.drafting ? 1 : 2);
 export function ordered(list, sort) {
   return list.map((k, i) => ({ k, i })).sort((a, b) => {
     if (sort === 'pb' && b.k.responders !== a.k.responders) return b.k.responders - a.k.responders;
@@ -11,11 +21,41 @@ export function ordered(list, sort) {
   }).map((x) => x.k);
 }
 
-// 이전/다음 안건은 목록을 불러온 시점의 미평가 순서를 따른다. 제출해도 순서가 흔들리지 않는다.
+// 고객별 제안 목록에서 복수 고객 대상(그룹) 안건을 제외한다.
+export const isGroupCase = (k) => /^대상 고객\s*\d+명/.test(String(k.client || '').trim());
+
+// 안건 평가 내부의 이전/다음 이동도 고객별 안건만 대상으로 한다.
 export const navOrderOf = (b) => [
-  ...ordered(b.cases.filter((k) => k.status === 'todo'), 'default'),
-  ...ordered(b.cases.filter((k) => k.status === 'done'), 'default'),
+  ...ordered(b.cases.filter((k) => !isGroupCase(k) && k.status === 'todo'), 'default'),
+  ...ordered(b.cases.filter((k) => !isGroupCase(k) && k.status === 'done'), 'default'),
 ].map((k) => k.id);
+
+const searchKey = (s) => String(s ?? '').toLowerCase().replace(/[\s\-().]/g, '');
+
+function customersOfBoard() {
+  const f = S.filters;
+  const campId = f.campaign !== 'all' ? Number(f.campaign) : null;
+  const map = new Map();
+  for (const k of S.board.cases) {
+    if (isGroupCase(k)) continue;
+    if (campId && !(k.campaignIds || []).includes(campId)) continue;
+    const key = k.client || '고객 미지정';
+    if (!map.has(key)) {
+      const [name, ...parts] = key.split(' · ');
+      const demo = DEMO_CLIENTS[key] || {};
+      map.set(key, {
+        key,
+        name,
+        detail: parts.join(' · ') || '고객',
+        account: k.accountNo || k.accountNumber || demo.account || '',
+        phone: k.phone || k.contact || demo.phone || '',
+        cases: [],
+      });
+    }
+    map.get(key).cases.push(k);
+  }
+  return Array.from(map.values());
+}
 
 export async function viewBoard() {
   const b = await api('/api/v3/board');
@@ -25,30 +65,28 @@ export async function viewBoard() {
   const f = S.filters;
   const camps = b.campaigns || [];
   if (f.campaign !== 'all' && !camps.some((c) => String(c.id) === String(f.campaign))) f.campaign = 'all';
-  page('board', html`<div class="board-wrap">
+  page('board', html`<div class="board-wrap customer-board">
     <header class="board-head">
       <h1>${S.me.name} PB님, AI PB의 제안을 함께 살펴볼까요?</h1>
-      <p>AI PB의 판단과 제안에 의견을 남겨 주세요. PB님의 현장 경험이 쌓일수록 AI PB의 제안 기준이 더 정교해져요.</p>
+      <p>고객을 선택하고 제안 내용을 검토해 주세요. PB님의 평가는 AI PB 정확도에 도움이 됩니다.</p>
     </header>
     <section class="board-sec" aria-label="평가할 안건">
-      <div class="toolbar">
-        <label class="tool search">${ICON.search}<span class="sr-only">안건 검색</span><input type="search" id="q" data-in="q" value="${f.q}" placeholder="안건·고객·규칙 ID 검색"></label>
-        <label class="tool"><span class="tl">대분류</span><select id="cat" data-ch="cat">
-          <option value="all">전체</option>
-          ${Object.entries(b.categories).map(([c, l]) => html`<option value="${c}" ${attr(f.cat === c, 'selected')}>${c}. ${l}</option>`)}
-        </select></label>
-        <label class="tool"><span class="tl">정렬</span><select id="sort" data-ch="sort">
-          <option value="default" ${attr(f.sort === 'default', 'selected')}>기본순</option>
-          <option value="pb" ${attr(f.sort === 'pb', 'selected')}>PB 응답 많은 순</option>
-        </select></label>
-        ${camps.length ? html`<label class="tool"><span class="tl">캠페인</span><select id="camp" data-ch="campaign">
-          <option value="all">전체 안건</option>
-          ${camps.map((c) => html`<option value="${c.id}" ${attr(String(f.campaign) === String(c.id), 'selected')}>${c.title} (${c.myDone}/${c.totalCases}${c.dueDate ? ` · ~${c.dueDate}` : ''})</option>`)}
-        </select></label>` : ''}
+      <div class="customer-tools">
+        <label class="customer-search">${ICON.search}<span class="sr-only">고객 검색</span>
+          <input type="search" id="q" data-in="q" value="${f.q}" autocomplete="off" placeholder="고객 이름, 계좌번호, 연락처 검색" aria-label="고객 이름, 계좌번호 또는 연락처로 검색">
+        </label>
+        <div class="customer-tools-right">
+          ${camps.length ? html`<label class="tool"><span class="tl">캠페인</span><select id="camp" data-ch="campaign">
+            <option value="all">전체 안건</option>
+            ${camps.map((c) => html`<option value="${c.id}" ${attr(String(f.campaign) === String(c.id), 'selected')}>${c.title} (${c.myDone}/${c.totalCases}${c.dueDate ? ` · ~${c.dueDate}` : ''})</option>`)}
+          </select></label>` : ''}
+          <p class="demo-notice">※ 계좌번호·연락처는 시연용 가상 정보입니다.</p>
+        </div>
       </div>
-      <div class="columns" id="columns">${raw(boardColumns())}</div>
+      <div class="customer-overview" id="customer-overview">${raw(customerOverview())}</div>
+      <div class="customer-list" id="columns" aria-label="고객별 제안 목록">${raw(boardColumns())}</div>
       <div class="board-foot">
-        <span>안건을 열어 보기만 해서는 상태가 바뀌지 않아요. 평가를 제출하면 평가 완료로 옮겨져요.</span>
+        <span>고객 카드를 클릭하면 그 고객의 평가 화면으로 이동합니다. 완료된 안건은 PB 의견 비교 화면으로 이동합니다.</span>
         <div class="tabs-row">
           <button type="button" class="btn sm" data-act="propose-case">＋ 현장 사례 제보</button>
           <a href="#/archive">보관함 열기 (이전 종합 점검 ${b.archive.scenarios}개)</a>
@@ -56,47 +94,66 @@ export async function viewBoard() {
       </div>
     </section>
   </div>`, 'page-fixed board');
+  syncCustomerSlideNav();
+}
+
+function matchingCustomers() {
+  const q = searchKey(S.filters.q.trim());
+  const all = customersOfBoard();
+  if (!q) return all;
+  return all.filter((c) => [c.name, c.key, c.account, c.phone].some((field) => searchKey(field).includes(q)));
+}
+
+function customerOverview() {
+  const customers = matchingCustomers();
+  const waiting = customers.reduce((n, c) => n + c.cases.filter((k) => k.status !== 'done').length, 0);
+  const completed = customers.reduce((n, c) => n + c.cases.filter((k) => k.status === 'done').length, 0);
+  return html`<h2>고객 목록 <span class="c-total">${customers.length}명</span></h2>
+    <p>미평가 ${waiting}건 <span class="sep">·</span> 평가 완료 ${completed}건</p>`.s;
 }
 
 export function boardColumns() {
-  const b = S.board;
-  const f = S.filters;
-  const q = f.q.trim().toLowerCase();
-  const campId = f.campaign !== 'all' ? Number(f.campaign) : null;
-  const match = (k) => (f.cat === 'all' || k.category === f.cat)
-    && (!campId || (k.campaignIds || []).includes(campId))
-    && (!q || [k.id, k.title, k.desc, k.client, ...(k.ruleIds || [])].join(' ').toLowerCase().includes(q));
-  const todo = ordered(b.cases.filter((k) => k.status === 'todo' && match(k)), f.sort);
-  const done = ordered(b.cases.filter((k) => k.status === 'done' && match(k)), f.sort);
-  const item = (k, isDone) => html`<li><a class="item" href="${isDone ? `#/compare/${encodeURIComponent(k.id)}` : `#/review/${encodeURIComponent(k.id)}`}">
-    <div class="top">
-      ${k.priority && !isDone ? html`<span class="badge prio">우선</span>` : ''}
-      ${k.drafting ? html`<span class="badge draft">작성 중</span>` : ''}
-      ${isDone && k.policyChanged ? html`<span class="badge prio">기준 변경 · 재평가</span>` : ''}
-      <span class="cl">${k.client}</span>
-    </div>
-    <h3>${k.title}</h3>
-    <p class="desc">${k.desc}</p>
-    <div class="meta"><span>${k.category}. ${k.categoryLabel}<span class="sep" aria-hidden="true">|</span>${k.natureLabel}</span><span class="r">${isDone ? `PB ${k.responders}명 · 일치 ${k.agree ?? 0}%` : `PB 응답 ${k.responders}명`}</span></div>
-  </a></li>`;
-  const col = (key, label, hint, list, isDone) => {
-    const shown = f.more[key] ? list : list.slice(0, LIMIT[key]);
-    const rest = list.length - shown.length;
-    return html`<section class="card col" aria-label="${label}">
-      <div class="col-head"><div class="t"><span class="dot ${isDone ? 'green' : ''}" aria-hidden="true"></span><h2>${label}</h2><span class="count ${isDone ? 'green' : ''}">${list.length}</span></div><p>${hint}</p></div>
-      <ul class="col-list ${isDone ? 'c1' : 'c2'}" tabindex="0" aria-label="${label} 안건 목록">
-        ${shown.map((k) => item(k, isDone))}
-        ${list.length ? '' : html`<li class="full empty">${isDone ? '아직 평가를 제출한 안건이 없어요' : q || f.cat !== 'all' || campId ? '조건에 맞는 안건이 없어요' : '모든 안건을 평가했어요'}</li>`}
-        ${rest > 0 ? html`<li class="full more"><button type="button" data-act="more" data-col="${key}">나머지 ${rest}건 더 보기</button></li>` : ''}
-      </ul>
-    </section>`;
-  };
-  return html`${col('todo', '미평가', '평가를 제출하기 전까지는 여기에 남아 있어요. 쓰다 만 평가서는 작성 중으로 표시돼요.', todo, false)}${col('done', '평가 완료', '다른 PB의 의견을 비교할 수 있어요', done, true)}`.s;
+  const customers = matchingCustomers();
+  if (!customers.length) {
+    return html`<div class="customer-none"><b>검색 결과가 없습니다</b><span>고객 이름, 계좌번호 또는 연락처를 다시 확인해 주세요.</span></div>`.s;
+  }
+  return html`${customers.map((c) => {
+    const todo = c.cases.filter((k) => k.status !== 'done').length;
+    const done = c.cases.length - todo;
+    const next = c.cases.find((k) => k.status !== 'done') || c.cases[0];
+    return html`<a class="customer-card customer-info" href="${next ? `#/review/${encodeURIComponent(next.id)}` : '#/board'}" aria-label="${c.name} 고객, 미평가 ${todo}건, 평가 완료 ${done}건">
+      <div class="customer-ident"><span class="customer-avatar" aria-hidden="true">${c.name.charAt(0)}</span>
+        <div><h3>${c.name}</h3><p>${c.detail}</p></div></div>
+      <dl class="customer-contacts">
+        <div><dt>계좌번호</dt><dd>${c.account || '—'}</dd></div>
+        <div><dt>연락처</dt><dd>${c.phone || '—'}</dd></div>
+      </dl>
+      <div class="customer-stats"><span class="cs-badge wait ${todo ? '' : 'zero'}">미평가 <strong>${todo}건</strong></span><span class="cs-badge done ${done ? '' : 'zero'}">평가 완료 <strong>${done}건</strong></span></div>
+    </a>`;
+  })}`.s;
 }
 
 export function refreshColumns() {
   const el = document.getElementById('columns');
   if (el) el.innerHTML = boardColumns();
+  const overview = document.getElementById('customer-overview');
+  if (overview) overview.innerHTML = customerOverview();
+  syncCustomerSlideNav();
+}
+
+function syncCustomerSlideNav() {
+  document.querySelectorAll('.customer-right').forEach((row) => {
+    const track = row.querySelector('.customer-proposals');
+    const prev = row.querySelector('.customer-slide-btn[data-dir="-1"]');
+    const next = row.querySelector('.customer-slide-btn[data-dir="1"]');
+    if (!track || !prev || !next) return;
+    const update = () => {
+      prev.disabled = track.scrollLeft < 2;
+      next.disabled = track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+    };
+    track.addEventListener('scroll', update, { passive: true });
+    update();
+  });
 }
 
 function openProposeCaseModal() {
@@ -151,9 +208,13 @@ export async function viewArchive() {
 }
 
 registerActions({
-  more(el) {
-    S.filters.more[el.dataset.col] = true;
-    refreshColumns();
+  'customer-scroll'(el) {
+    const track = el.closest('.customer-right')?.querySelector('.customer-proposals');
+    if (!track) return;
+    const card = track.querySelector('.customer-proposal');
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 10;
+    const step = (card?.getBoundingClientRect().width || track.clientWidth) + gap;
+    track.scrollBy({ left: (Number(el.dataset.dir) || 1) * step, behavior: 'smooth' });
   },
   'propose-case': () => openProposeCaseModal(),
 });
@@ -168,8 +229,8 @@ registerInput((key, el) => {
 });
 
 registerChange((key, el) => {
-  if (key === 'cat' || key === 'sort' || key === 'campaign') {
-    S.filters[key] = el.value;
+  if (key === 'campaign') {
+    S.filters.campaign = el.value;
     refreshColumns();
     return true;
   }

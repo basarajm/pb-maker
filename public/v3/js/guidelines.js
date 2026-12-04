@@ -1,4 +1,4 @@
-// 제안 기준 · 변경 이력 · 되돌리기 (3단계 RBAC + 2인 승인 + 리플레이 회귀 사유 강제)
+// 제안 기준 · 변경 이력 · 되돌리기 (와이드 2단 레이아웃 + 3단계 RBAC + 2인 승인 + 리플레이 회귀 사유)
 import { html, attr, S, modalRoot, api, toast, guard, fmtNum, fmtTime, isTemp, page, registerActions, registerChange } from './core.js';
 
 const CAND_SOURCE = { llm_reflect: ['AI 분석', 'done'], market_rule: ['시황 규칙', 'draft'], consensus: ['토론 합의', 'done'] };
@@ -58,10 +58,16 @@ export async function viewGuidelines() {
     </article>`;
   };
 
-  const itemsBlock = (layer, ver, editable) => html`
-    ${ver?.items?.length ? ver.items.map((i) => html`<div class="g-item"><span class="id">${i.id}</span><div><span class="badge xs todo">${i.category}</span> ${i.text}${i.rule ? html` <span class="badge xs done">자동 적용</span>` : ''}${i.auto ? html` <span class="badge xs draft">자동 반영</span>` : ''}</div>
-      ${editable ? html`<span class="acts"><button type="button" class="btn sm" data-act="g-edit" data-layer="${layer}" data-id="${i.id}" data-text="${i.text}" data-cat="${i.category}" aria-label="${i.id} 수정">수정</button><button type="button" class="btn sm" data-act="g-del" data-layer="${layer}" data-id="${i.id}" aria-label="${i.id} 삭제">삭제</button></span>` : html`<span></span>`}</div>`) : html`<p class="empty">아직 항목이 없어요.</p>`}
-    ${editable ? html`<div style="padding-top:12px"><button type="button" class="btn sm" data-act="g-add" data-layer="${layer}">＋ 항목 추가</button></div>` : ''}`;
+  const itemCards = (layer, ver, editable) => (ver?.items?.length ? html`<div class="gi-grid">${ver.items.map((i) => html`<article class="gi">
+    <div class="gi-top">
+      <span class="id">${i.id}</span>
+      <span class="badge xs todo">${i.category}</span>
+      ${i.rule ? html`<span class="badge xs done">자동 적용</span>` : ''}
+      ${i.auto ? html`<span class="badge xs draft">자동 반영</span>` : ''}
+      ${editable ? html`<span class="acts"><button type="button" class="btn sm" data-act="g-edit" data-layer="${layer}" data-id="${i.id}" data-text="${i.text}" data-cat="${i.category}" aria-label="${i.id} 수정">수정</button><button type="button" class="btn sm" data-act="g-del" data-layer="${layer}" data-id="${i.id}" aria-label="${i.id} 삭제">삭제</button></span>` : ''}
+    </div>
+    <p>${i.text}</p>
+  </article>`)}</div>` : '');
 
   const metricsBlock = (m) => {
     if (!m) return '';
@@ -75,23 +81,34 @@ export async function viewGuidelines() {
       </div></section>`;
   };
 
+  const total = pending.length;
   page('guidelines', html`
-    <header class="page-head"><h1>제안 기준</h1><p>PB 평가와 수정 대화에서 모인 의견이 AI PB의 제안 기준이 됩니다. 회사정책은 정책관리자 승인 후 모든 PB에게, PB 취향은 내 수정안과 미리보기에 자동 반영됩니다.</p></header>
-    <div class="wrap">
+    <header class="page-head"><h1>제안 기준</h1><p>PB 평가에서 모인 의견이 AI PB의 제안 기준이 됩니다. 회사정책은 모든 PB에게, PB 취향은 내 수정안에만 적용됩니다.</p></header>
+    <div class="wrap wide">
       ${metricsBlock(metrics)}
-      <section class="card">
-        <div class="sec-head"><div class="t"><h2>피드백 반영 후보</h2><span>통계 합의(${S.meta.thresholds.minPbs}명 이상 · ${Math.round(S.meta.thresholds.consensus * 100)}%+), 시황 규칙, AI 비정형 분석 후보를 영향도 검증과 함께 모읍니다.</span></div>
-          ${canPolicy ? html`<button type="button" class="btn primary" data-act="run-analysis">피드백 분석 실행</button>` : html`<span class="muted small">분석 실행은 정책관리자 권한입니다</span>`}</div>
-        <div class="panel-pad">${groups.map(([t, list]) => html`<div class="dist"><h3>${t} (${list.length})</h3>${list.length ? html`<div class="grid2">${list.map(candCard)}</div>` : html`<p class="muted small" style="margin:0">대기 중인 후보가 없어요.</p>`}</div>`)}</div>
-      </section>
       ${review ? reviewBlock(review) : ''}
-      <div class="grid2">
-        <section class="card panel-pad"><h2 style="margin:0;font-size:17px">회사정책 <span class="badge sm draft">v${g.company.version}</span></h2>
-          <p class="help">모든 PB에게 공통으로 적용합니다. 초기 항목은 준법 부서 검토 전 초안입니다.</p>
-          <div>${itemsBlock('company', g.company, canPolicy)}</div><a class="small" href="#/history/company">변경 이력과 되돌리기 →</a></section>
-        <section class="card panel-pad"><h2 style="margin:0;font-size:17px">${S.me.name} PB 취향 <span class="badge sm prio">${g.pb ? `v${g.pb.version}` : '없음'}</span></h2>
-          <p class="help">평가와 제안서 수정 대화에서 자동 반영되며, 미리보기와 제안서 고치기에 적용됩니다. 회사정책을 넘어설 수 없습니다.</p>
-          <div>${itemsBlock('pb', g.pb, true)}</div><a class="small" href="#/history/pb/${S.me.id}">변경 이력과 되돌리기 →</a></section>
+      <div class="gl-grid">
+        <section class="card gl-main" aria-labelledby="gl-company">
+          <div class="gl-head"><div><h2 id="gl-company">회사정책 <span class="badge sm draft">v${g.company.version}</span> <span class="cnt-pill">${g.company.items.length}개</span></h2>
+            <p>모든 PB에게 공통으로 적용합니다. 초기 항목은 준법 부서 검토 전 초안입니다.</p></div>
+            <div class="gl-acts">${canPolicy ? html`<button type="button" class="btn sm" data-act="g-add" data-layer="company">＋ 항목 추가</button>` : ''}<a class="small" href="#/history/company">변경 이력과 되돌리기 →</a></div></div>
+          ${itemCards('company', g.company, canPolicy) || html`<p class="empty">아직 항목이 없어요.</p>`}
+        </section>
+        <div class="gl-side">
+          <section class="card gl-card" aria-labelledby="gl-pb">
+            <div class="gl-head"><div><h2 id="gl-pb">${S.me.name} PB 취향 <span class="badge sm prio">${g.pb ? `v${g.pb.version}` : '없음'}</span></h2>
+              <p>AI와 제안서를 고칠 때만 반영합니다. 회사정책을 넘어설 수 없습니다.</p></div></div>
+            ${g.pb?.items?.length ? html`<div class="gi-list">${itemCards('pb', g.pb, true)}</div>` : html`<div class="gl-empty"><b>아직 내 취향 항목이 없어요</b><span>안건 검토에서 AI와 제안서를 고치면 자주 쓰는 요청이 여기에 쌓여요. 직접 추가할 수도 있어요.</span></div>`}
+            <div class="gl-foot"><button type="button" class="btn sm" data-act="g-add" data-layer="pb">＋ 항목 추가</button><a class="small" href="#/history/pb/${S.me.id}">변경 이력과 되돌리기 →</a></div>
+          </section>
+          <section class="card gl-card" aria-labelledby="gl-cand">
+            <div class="gl-head"><div><h2 id="gl-cand">피드백 반영 후보 <span class="cnt-pill">${total}건</span></h2>
+              <p>PB ${S.meta.thresholds.minPbs}명 이상 평가한 안건에서 ${Math.round(S.meta.thresholds.consensus * 100)}% 이상 일치하면 후보가 됩니다.</p></div>
+              ${canPolicy ? html`<button type="button" class="btn sm primary" data-act="run-analysis">분석 실행</button>` : ''}</div>
+            <ul class="cand-sum">${groups.map(([t, list]) => html`<li><span>${t.replace(/ \(.*\)$/, '')}</span><b class="${list.length ? 'on' : ''}">${list.length}</b></li>`)}</ul>
+            ${total ? groups.filter(([, l]) => l.length).map(([t, list]) => html`<div class="cd-blk"><h3>${t.replace(/ \(.*\)$/, '')}</h3>${list.map(candCard)}</div>`) : html`<p class="gl-note">지금은 대기 중인 후보가 없어요.${canPolicy ? '' : ' 분석 실행은 정책관리자 권한입니다.'}</p>`}
+          </section>
+        </div>
       </div>
     </div>`);
 }
@@ -135,7 +152,6 @@ export async function viewHistory(layer = 'company', pbId) {
   const target = layer === 'pb' ? Number(pbId) || S.me.id : null;
   const h = await api(layer === 'pb' ? `/api/guidelines/history/pb/${target}` : '/api/guidelines/history/company');
   S.history = h;
-  const cur = h.versions[0];
   const others = h.pbs.filter((p) => p.id !== S.me.id);
   const change = (v, c) => {
     if (c.op === 'rollback') return html`<li><b>${c.text}</b>${c.reason ? html`<div class="muted small">이유: ${c.reason}</div>` : ''}</li>`;
@@ -150,25 +166,35 @@ export async function viewHistory(layer = 'company', pbId) {
       ${c.evidence ? html`<div class="ev-box" id="ev-${v.id}-${c.id}" hidden></div>` : ''}
     </li>`;
   };
+  const [co, mine] = await Promise.all([
+    layer === 'company' ? h : api('/api/guidelines/history/company'),
+    layer === 'pb' && target === S.me.id ? h : api(`/api/guidelines/history/pb/${S.me.id}`),
+  ]);
+  const navItem = (href, label, sub, on) => html`<a class="hn ${on ? 'on' : ''}" href="${href}" ${attr(on, 'aria-current="page"')}><b>${label}</b><span>${sub}</span></a>`;
+  const subOf = (x) => (x.versions.length ? `현재 v${x.versions[0].version} · 항목 ${x.versions[0].items.length}개 · 버전 ${x.versions.length}개` : '아직 기록 없음');
   page('history', html`
     <header class="page-head"><h1>변경 이력</h1><p>어떤 평가 때문에 무엇이 바뀌었는지 버전별로 확인합니다. 되돌려도 기록은 지워지지 않고 새 버전으로 쌓입니다.</p></header>
-    <div class="wrap">
-      <div class="tabs-row" role="group" aria-label="이력 대상">
-        <a class="btn sm ${layer === 'company' ? 'primary' : ''}" href="#/history/company" ${attr(layer === 'company', 'aria-current="page"')}>회사정책</a>
-        <a class="btn sm ${layer === 'pb' && target === S.me.id ? 'primary' : ''}" href="#/history/pb/${S.me.id}" ${attr(layer === 'pb' && target === S.me.id, 'aria-current="page"')}>내 PB 취향</a>
-        ${others.length ? html`<label class="sr-only" for="history-pb">다른 PB 취향 이력</label><select class="select" id="history-pb" data-ch="history-pb"><option value="">다른 PB 보기</option>${others.map((p) => html`<option value="${p.id}" ${attr(p.id === target, 'selected')}>${p.name}</option>`)}</select>` : ''}
-        ${cur ? html`<span class="muted small">현재 v${cur.version} · 항목 ${cur.items.length}개</span>` : ''}
+    <div class="wrap wide">
+      <div class="hs-grid">
+        <nav class="card hs-nav" aria-label="이력 대상">
+          <span class="hs-cap">이력 대상</span>
+          ${navItem('#/history/company', '회사정책', subOf(co), layer === 'company')}
+          ${navItem(`#/history/pb/${S.me.id}`, '내 PB 취향', subOf(mine), layer === 'pb' && target === S.me.id)}
+          ${others.length ? html`<label class="lbl"><span>다른 PB 취향</span><select class="select" id="history-pb" data-ch="history-pb"><option value="">PB 선택</option>${others.map((p) => html`<option value="${p.id}" ${attr(p.id === target, 'selected')}>${p.name}</option>`)}</select></label>` : ''}
+          <a class="small hs-link" href="#/guidelines">제안 기준 보러 가기 →</a>
+        </nav>
+        <section class="hs-main" aria-label="버전 기록">
+          ${h.versions.length ? h.versions.map((v) => html`<article class="card hs-ver">
+            <div class="hh"><span class="ver">v${v.version}</span><span class="badge sm ${(KIND[v.kind] || KIND.manual)[1]}">${(KIND[v.kind] || KIND.manual)[0]}</span>${v.current ? html`<span class="badge sm done">현재</span>` : ''}
+              <span class="muted small">${fmtTime(v.createdAt)} · ${v.kind === 'feedback' ? '승인' : '작성'} ${v.author}</span><span class="grow"></span>
+              ${h.canRollback && !v.current ? html`<button type="button" class="btn sm" data-act="h-rollback" data-v="${v.version}">이 시점으로 되돌리기</button>` : ''}</div>
+            ${v.kind === 'seed' ? html`<p class="hs-note">${v.note}</p>` : html`<ul class="list-plain" style="gap:10px">${v.changes.map((c) => change(v, c))}</ul>`}
+            ${v.current ? html`<div class="hs-items"><h3>이 버전의 전체 항목 <span class="cnt-pill">${v.items.length}개</span></h3><div class="gi-grid">${v.items.map((i) => html`<article class="gi"><div class="gi-top"><span class="id">${i.id}</span>${i.category ? html`<span class="badge xs todo">${i.category}</span>` : ''}</div><p>${i.text}</p></article>`)}</div></div>`
+              : html`<details><summary>이 시점의 전체 항목 ${v.items.length}개</summary><ul class="list-plain">${v.items.map((i) => html`<li><b>${i.id}</b> ${i.text}</li>`)}</ul></details>`}
+          </article>`) : html`<div class="card gl-empty big"><b>${layer === 'pb' ? '아직 PB 취향 변경 기록이 없어요' : '아직 변경 이력이 없어요'}</b><span>${layer === 'pb' ? '안건 검토에서 AI와 제안서를 고치거나, 제안 기준에서 취향 항목을 추가하면 버전이 쌓여요.' : '피드백이 승인되면 새 버전이 기록돼요.'}</span><a class="btn sm" href="#/guidelines">제안 기준으로 가기</a></div>`}
+          ${h.initial && h.canRollback ? html`<article class="card hs-ver"><div class="hh"><span class="ver">초기 상태</span><span class="muted small">취향 항목이 없던 시점</span><span class="grow"></span><button type="button" class="btn sm" data-act="h-rollback" data-v="initial">이 시점으로 되돌리기</button></div></article>` : ''}
+        </section>
       </div>
-      <section class="card" style="padding:4px 24px">
-        ${h.versions.length ? h.versions.map((v) => html`<article class="hist">
-          <div class="hh"><span class="ver">v${v.version}</span><span class="badge sm ${KIND[v.kind][1]}">${KIND[v.kind][0]}</span>${v.current ? html`<span class="badge sm done">현재</span>` : ''}
-            <span class="muted small">${fmtTime(v.createdAt)} · ${v.kind === 'feedback' ? '승인' : '작성'} ${v.author}</span><span class="grow"></span>
-            ${h.canRollback && !v.current ? html`<button type="button" class="btn sm" data-act="h-rollback" data-v="${v.version}">이 시점으로 되돌리기</button>` : ''}</div>
-          ${v.kind === 'seed' ? html`<p class="muted small" style="margin:0">${v.note}</p>` : html`<ul class="list-plain" style="gap:10px">${v.changes.map((c) => change(v, c))}</ul>`}
-          <details><summary>이 시점의 전체 항목 ${v.items.length}개</summary><ul class="list-plain">${v.items.map((i) => html`<li><b>${i.id}</b> ${i.text}</li>`)}</ul></details>
-        </article>`) : html`<p class="empty">아직 변경 이력이 없어요.</p>`}
-        ${h.initial && h.canRollback ? html`<article class="hist"><div class="hh"><span class="ver">초기 상태</span><span class="muted small">취향 항목이 없던 시점</span><span class="grow"></span><button type="button" class="btn sm" data-act="h-rollback" data-v="initial">이 시점으로 되돌리기</button></div></article>` : ''}
-      </section>
     </div>`);
 }
 

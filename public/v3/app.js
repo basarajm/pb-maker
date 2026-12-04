@@ -2,7 +2,7 @@
 import { T, S, modalRoot, api, guard, actions, inputHandlers, changeHandlers, setLogoutHandler, setRouter } from './js/core.js';
 import { renderLogin } from './js/login.js';
 import { viewBoard, viewArchive } from './js/board.js';
-import { viewReview, flushDraft, sendChat } from './js/review.js';
+import { viewReview, flushDraft, sendChat, cleanupReviewUi, handleClientInput } from './js/review.js';
 import { viewCompare } from './js/compare.js';
 import { viewGuidelines, viewHistory } from './js/guidelines.js';
 import { viewData } from './js/admin.js';
@@ -20,6 +20,8 @@ document.addEventListener('click', guard(async (e) => {
 
 // 글자 입력은 입력창을 다시 그리지 않는다(한글 조합·커서 유지).
 document.addEventListener('input', (e) => {
+  const cinput = e.target.closest('[data-client-input]');
+  if (cinput && handleClientInput(cinput)) return;
   const el = e.target.closest('[data-in]');
   if (!el) return;
   const key = el.dataset.in;
@@ -55,6 +57,7 @@ const route = guard(async () => {
   if (!S.meta) S.meta = await api('/api/meta');
   if (!S.me) S.me = await api('/api/me');
   modalRoot.innerHTML = '';
+  cleanupReviewUi();
   const [, pageName = 'board', arg, arg2] = location.hash.split('/');
   const id = arg && decodeURIComponent(arg);
   if (pageName !== 'review') await flushDraft();
