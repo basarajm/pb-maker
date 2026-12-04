@@ -602,6 +602,6 @@ export function listCandidates(db, { status, layer, pbId } = {}) {
   if (pbId != null) { conds.push('pb_id=?'); args.push(pbId); }
   const sql = `SELECT c.*, p.name AS pb_name FROM candidates c LEFT JOIN pbs p ON p.id=c.pb_id ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''} ORDER BY c.id DESC`;
   return db.prepare(sql).all(...args).map((r) => ({
-    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
+    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, firstApprovedBy: r.first_approved_by || null, firstApprovedAt: r.first_approved_at || null, firstApprovedText: r.first_approved_text || null, approvalReason: r.approval_reason || '', createdAt: r.created_at,
   }));
 }

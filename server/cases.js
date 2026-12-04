@@ -34,7 +34,7 @@ export const CONFLICTS = {
 
 const NEUTRAL_MARKET = { id: null, name: '', tilts: {}, moves: {}, regime: {} };
 
-const honor = (c) => `${c.name.replace('○○', '')} 고객님`;
+const honor = (c) => (c?.name ? `${c.name.replace('○○', '')} 고객님` : '고객님');
 const Q = (id, text) => ({ id: `q:${id}`, text });
 const TODO = (id, when, text) => ({ id: `todo:${id}`, when, text });
 const REC = (id, text) => ({ id: `rec:${id}`, text });
@@ -900,11 +900,42 @@ D.admin = (k, r) => {
   return r;
 };
 
+// 자유형 커스텀 안건 (정책관리자 신규 등록 또는 PB 현장 사례 제보 게시용)
+D.custom = (k, r) => {
+  const { f = {}, client, kase } = k;
+  const nm = honor(client);
+  r.type = f.defaultAction && ACTIONS[f.defaultAction] ? f.defaultAction : 'question';
+  r.headline = f.headline || `${kase.title}에 대한 맞춤 대응을 제안하겠습니다`;
+  r.rationale = (Array.isArray(f.rationale) && f.rationale.length)
+    ? f.rationale
+    : [kase.trigger, ...(kase.situation || []).slice(0, 2)].filter(Boolean);
+  r.questions = (Array.isArray(f.questions) && f.questions.length)
+    ? f.questions.map((q, i) => (typeof q === 'string' ? Q(`cq${i}`, q) : q))
+    : [Q('cq0', '고객의 자금 일정과 최우선 목표를 먼저 확인하겠습니다')];
+  if (Array.isArray(f.points) && f.points.length) {
+    r.points = f.points.map((p, i) => (typeof p === 'string' ? PT(`cp${i}`, p) : p));
+  }
+  if (Array.isArray(f.todos) && f.todos.length) {
+    r.todos = f.todos.map((t, i) => (typeof t === 'string' ? TODO(`ct${i}`, '이번 주', t) : t));
+  }
+  if (Array.isArray(f.holds) && f.holds.length) {
+    r.holds = f.holds.map((h, i) => (typeof h === 'string' ? HOLD(`ch${i}`, h) : h));
+  }
+  if (Array.isArray(f.risks) && f.risks.length) {
+    r.risks = f.risks.filter(Boolean);
+  }
+  r.mode = f.mode && EXECUTION_MODES[f.mode] ? f.mode : 'confirm';
+  r.timing = f.timing && TIMINGS[f.timing] ? f.timing : 'week';
+  r.executor = f.executor || 'PB: 고객 확인·상담';
+  r.script = f.script || `${nm}, ${kase.title} 관련해서 현재 상황을 점검하고 고객님 계획에 맞는 방향을 함께 상의드리고자 연락드렸습니다.`;
+  return r;
+};
+
 export const DETECTORS = Object.keys(D);
 export const DETECTOR_LABELS = {
   idle_cash: '유휴 자금', els_redeem: 'ELS 상환 재투자', maturity: '만기 도래', fund_need: '목적자금', profit_take: '평가이익', loss_review: '평가손실',
   concentration: '집중·중복', suitability: '성향 불일치', els_ki: 'ELS 낙인 근접', market_drop: '시장 급락', rate_change: '금리 변동', fx: '환율·해외투자',
-  tax: '세무', pension: '연금', heritage: '증여·승계', life_event: '생애 이벤트', behavior: '투자 행동', admin: '고객관리·내부통제',
+  tax: '세무', pension: '연금', heritage: '증여·승계', life_event: '생애 이벤트', behavior: '투자 행동', admin: '고객관리·내부통제', custom: '자유형 현장 사례',
 };
 
 // ---------- 제안 유형 맞춤 ----------

@@ -1,6 +1,6 @@
-# PB 메이커 V2 구성요소 맵
+# PB 메이커 V3 구성요소 맵
 
-V2 화면(`/v2/`)과 V2 API(`/api/v2/*`)를 구성요소 단위로 나눈 지도입니다. 각 ID는 자동 검사 스크립트(`scripts/v2-inspect.mjs`)의 검사 항목과 1:1로 대응하며, 회차별 검사 로그(`docs/v2/inspection/round-NN.md`)에 결과가 남습니다.
+V3 화면(`/v3/`)과 V3 API(`/api/v3/*`)를 구성요소 단위로 나눈 지도입니다. 각 ID는 자동 검사 스크립트(`scripts/v3-inspect.mjs`)의 검사 항목과 1:1로 대응하며, 회차별 검사 로그(`docs/v3/inspection/round-NN.md`)에 결과가 남습니다.
 
 - 기준: `PB메이커_리디자인_적용_프롬프트.md`, 시안 `PB메이커_1차_261117.html`
 - 기본 주소(`/`)는 V2로 연결되고, 기존 화면(V1)은 `/v1/`에 그대로 두었습니다. 같은 DB와 기존 API를 공유합니다.
@@ -9,27 +9,27 @@ V2 화면(`/v2/`)과 V2 API(`/api/v2/*`)를 구성요소 단위로 나눈 지도
 
 | 영역 | 파일 | 역할 |
 |---|---|---|
-| 화면 | `public/v2/index.html` | V2 진입점 |
-| 화면 | `public/v2/app.js` | 라우터·화면 렌더링·이벤트(평가할 안건, 안건 검토, PB 의견 비교, 제안 기준, 변경 이력, 데이터 관리, 보관함, 로그인) |
-| 화면 | `public/v2/v2.css` | 디자인 토큰(색·배지·카드), 레이아웃, 접근성 포커스 |
-| 화면 | `public/v2/fonts/BithumbGothic-logo.woff2` | 로고 "PB maker" 전용 글꼴(시안에서 추출한 서브셋) |
-| 서버 | `server/v2.js` | V2 API, DB 마이그레이션(drafts, market_rules, feedback.priority·v2) |
-| 서버 | `server/app.js` | 세션 열기(`openSessionRow`)·대화(`chatTurn`) 공용 함수, `/v2/` 정적 제공 |
+| 화면 | `public/v3/index.html` | V3 진입점 |
+| 화면 | `public/v3/app.js` | 라우터·화면 렌더링·이벤트(평가할 안건, 안건 검토, PB 의견 비교, 제안 기준, 변경 이력, 데이터 관리, 보관함, 로그인) |
+| 화면 | `public/v3/v3.css` | 디자인 토큰(색·배지·카드), 레이아웃, 접근성 포커스 |
+| 화면 | `public/v3/fonts/BithumbGothic-logo.woff2` | 로고 "PB maker" 전용 글꼴(시안에서 추출한 서브셋) |
+| 서버 | `server/v3.js` | V3 API, DB 마이그레이션(drafts, market_rules, feedback.priority·v2) |
+| 서버 | `server/app.js` | 세션 열기(`openSessionRow`)·대화(`chatTurn`) 공용 함수, `/v3/` 정적 제공 |
 | 데이터 | `data/case_strip.json` | 안건 검토 상단 요약 띠의 핵심 수치 |
-| 검사 | `test/v2.test.js` | V2 API 단위 검사 |
-| 검사 | `scripts/v2-inspect.mjs` | 브라우저 자동 검사(이 맵의 모든 ID) |
+| 검사 | `test/v3.test.js` | V3 API 단위 검사 |
+| 검사 | `scripts/v3-inspect.mjs` | 브라우저 자동 검사(이 맵의 모든 ID) |
 
 ## 1. 라우팅
 
 | 주소 | 화면 | 사용하는 API |
 |---|---|---|
-| `#/board` | 평가할 안건 | `GET /api/v2/board` |
-| `#/review/:caseId` | 안건 검토 | `POST /api/v2/review`, `POST /api/v2/drafts/:caseId`, `POST /api/v2/sessions/:id/submit`, `POST /api/v2/sessions/:id/revise` |
-| `#/compare` | PB 의견 비교 | `GET /api/v2/compare` |
-| `#/compare/:caseId` | 의견 보기(상세) | `GET /api/compare/:id`, `GET /api/v2/compare/:id/extras` |
+| `#/board` | 평가할 안건 | `GET /api/v3/board` |
+| `#/review/:caseId` | 안건 검토 | `POST /api/v3/review`, `POST /api/v3/drafts/:caseId`, `POST /api/v3/sessions/:id/submit`, `POST /api/v3/sessions/:id/revise` |
+| `#/compare` | PB 의견 비교 | `GET /api/v3/compare` |
+| `#/compare/:caseId` | 의견 보기(상세) | `GET /api/compare/:id`, `GET /api/v3/compare/:id/extras` |
 | `#/guidelines` | 제안 기준 | `GET /api/guidelines`, `/api/candidates`, `/api/review`(관리자) |
 | `#/history/...` | 변경 이력 | `GET /api/guidelines/history/...`, `POST /api/guidelines/rollback` |
-| `#/data` | 데이터 관리(관리자) | `GET/POST /api/assets`, `/api/export/*`, `/api/v2/market-rules` |
+| `#/data` | 데이터 관리(관리자) | `GET/POST /api/assets`, `/api/export/*`, `/api/v3/market-rules` |
 | `#/archive` | 보관함 | `GET /api/scenarios` |
 
 ## 2. 구성요소와 검사 항목
@@ -46,7 +46,7 @@ V2 화면(`/v2/`)과 V2 API(`/api/v2/*`)를 구성요소 단위로 나눈 지도
 | C-06 | 최소 글자 크기 | 모든 화면에서 13px 미만 글자 없음 |
 | C-07 | 용어 | 화면 어디에도 "수습 PB", "새봄", "능력치", "성향", "안건판", "가이드라인" 없음 |
 | C-08 | 로그인 | 이름·비밀번호로 입장, 잘못된 비밀번호는 오류 안내 |
-| C-09 | 기본 주소·기존 화면 보존 | `/`는 V2(`/v2/`)로 이동, 기존 화면(V1)은 `/v1/`에서 그대로 열림 |
+| C-09 | 기본 주소·기존 화면 보존 | `/`는 V2(`/v3/`)로 이동, 기존 화면(V1)은 `/v1/`에서 그대로 열림 |
 | C-10 | 콘솔 오류 | 모든 화면에서 자바스크립트 오류 없음 |
 
 ### B. 화면 1 · 평가할 안건
@@ -96,7 +96,7 @@ V2 화면(`/v2/`)과 V2 API(`/api/v2/*`)를 구성요소 단위로 나눈 지도
 | R-19 | 평가 제출 | 5/5 전 비활성, 제출하면 즉시 평가 완료 |
 | R-20 | 제안서 고치기 버튼 | 제출 전 비활성, 제출 후 활성 |
 | R-21 | 하단 안내 | 상태에 따라 문구 변경 |
-| R-22 | AI와 제안서 고치기 | 머리·첫 말풍선·빠른 제안 칩(입력창에 추가)·보내기 → 제안서 수정본 v2 |
+| R-22 | AI와 제안서 고치기 | 머리·첫 말풍선·빠른 제안 칩(입력창에 추가)·보내기 → 제안서 수정본 v3 |
 | R-23 | 평가서로 복귀 | "제출한 평가서 보기" |
 | R-24 | 임시 저장 | 쓰다 나가도 남고, 목록에 "작성 중" |
 | R-25 | 제출 후 다시 열기 | 제출한 값이 그대로 보이고 수정 불가 |
@@ -147,18 +147,3 @@ V2 화면(`/v2/`)과 V2 API(`/api/v2/*`)를 구성요소 단위로 나눈 지도
 | A-06 | 대비 | 글자 4.5:1(큰 글자 3:1) 이상, 입력창 테두리 3:1 이상 |
 | A-07 | 키보드 | 키보드만으로 평가 제출까지 가능 |
 | A-08 | 포커스 표시 | 포커스 시 외곽선 보임 |
-
-### I. 제안 개선 관리 (`#/improve`, 관리자 전용)
-
-PB 피드백 → AI 개선안 → 관리자 검토 → 제안 반영 흐름을 한 화면에서 관리한다. API: `GET /api/v2/admin/pipeline` (관리자만), 분석 실행 `POST /api/analysis/run`, 승인·반려·다시 검토 `POST /api/candidates/:id/decide`.
-
-| ID | 구성요소 | 정상 기준 |
-|---|---|---|
-| I-01 | 메뉴 | 상단에 잠금 아이콘과 "제안 개선 관리". PB 계정은 관리자 전용 안내만 보임, API는 403 |
-| I-02 | 분석 실행 | 마지막 분석 시각, 새 피드백 건수 표시. 실행하면 개선안 검토 탭으로 이동하고 새 개선안 건수 알림 |
-| I-03 | 흐름 4단계 | 피드백 수집(총·새·PB·안건 수) → AI 개선안(대기·누적) → 관리자 검토(승인·반려·되돌림) → 제안 반영(현재 버전·1차 수용률 변화). 단계를 누르면 해당 탭으로 이동 |
-| I-04 | 수집된 피드백 | 시각·PB·안건·AI 제안→PB 판단(일치/다름)·별점·의견·연결된 개선안. 필터: 전체/새 피드백/AI 제안과 다름/개선안 미연결 |
-| I-05 | 개선안 보드 | 검토 대기/승인·반영/반려/되돌림 4열, 회사정책 먼저. 카드에 분류·출처(통계 합의/AI 분석/시황 규칙)·근거·인용·영향도 |
-| I-06 | 문구 수정 후 승인 | 대기 개선안의 문구를 고쳐 승인하면 고친 문구로 회사정책 새 버전 생성, 반려하면 반려 열로 이동 |
-| I-07 | 근거 피드백 | "근거 피드백 n건 보기"(aria-expanded)로 연결된 평가를 펼침. 피드백 표의 개선안 배지를 누르면 해당 카드로 이동·강조 |
-| I-08 | 반영 이력 | 버전별 1차 수용률 막대, 회사정책 버전 타임라인(변경 항목·반영된 개선안 번호·버전별 평가 지표), 변경 이력 화면 링크 |

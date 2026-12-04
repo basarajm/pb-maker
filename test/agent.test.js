@@ -135,12 +135,12 @@ test('개별 PB 자동 반영: 평가·수정 대화로 자동 학습되고, 미
   });
 
   const tok = await t.login('김민수');
-  const rv = await t.call(tok, '/api/v2/review', { caseId: 'A01-1' });
+  const rv = await t.call(tok, '/api/v3/review', { caseId: 'A01-1' });
   const baseQuestions = rv.session.baseline.questions.map((q) => q.text);
   assert.equal(rv.pbProfile.count, 0);
 
   // 1) 평가 제출 → 개별 PB 취향 자동 반영
-  const sub = await t.call(tok, `/api/v2/sessions/${rv.session.id}/submit`, {
+  const sub = await t.call(tok, `/api/v3/sessions/${rv.session.id}/submit`, {
     ...BASE_SUBMIT,
     thresholdViews: thAll(rv),
     missing: '배우자 동의 여부 질문',
@@ -153,17 +153,17 @@ test('개별 PB 자동 반영: 평가·수정 대화로 자동 학습되고, 미
   assert.equal(g1.pb.items[0].auto, true);
 
   // 2) 다른 유휴 자금 안건(A02-1)에서 내 취향 미리보기 토글 API 호출: 기준안은 불변, 미리보기에만 PB 패치 반영
-  const rv2 = await t.call(tok, '/api/v2/review', { caseId: 'A02-1' });
+  const rv2 = await t.call(tok, '/api/v3/review', { caseId: 'A02-1' });
   assert.equal(rv2.pbProfile.count, 1);
   assert.ok(!rv2.session.baseline.questions.some((q) => q.text.includes('배우자·가족')));
-  const preview = await t.call(tok, '/api/v2/review/preview', { caseId: 'A02-1' });
+  const preview = await t.call(tok, '/api/v3/review/preview', { caseId: 'A02-1' });
   assert.equal(preview.pbItemCount, 1);
   assert.ok(preview.proposal.questions.some((q) => q.text.includes('배우자·가족')));
   assert.equal(preview.appliedPbRules.length, 1);
   assert.equal(preview.appliedMemories.length, 1);
 
   // 3) 제안서 고치기(revise)에서 구조화 패치(addQuestion + setTiming) 동작 확인
-  const rev = await t.call(tok, `/api/v2/sessions/${rv.session.id}/revise`, { text: '배우자 동의 질문 넣고 오늘 바로 연락으로 바꿔줘' });
+  const rev = await t.call(tok, `/api/v3/sessions/${rv.session.id}/revise`, { text: '배우자 동의 질문 넣고 오늘 바로 연락으로 바꿔줘' });
   assert.equal(rev.revised, true);
   assert.ok(rev.proposal.questions.some((q) => q.text.includes('배우자 동의 여부를 먼저 확인했는지')));
   assert.equal(rev.proposal.timing, 'now');
@@ -171,7 +171,7 @@ test('개별 PB 자동 반영: 평가·수정 대화로 자동 학습되고, 미
   assert.equal(rev.autoLearned.length, 0);
 
   // 기준안은 여전히 오염되지 않았음을 확인
-  const afterRv = await t.call(tok, '/api/v2/review', { caseId: 'A01-1' });
+  const afterRv = await t.call(tok, '/api/v3/review', { caseId: 'A01-1' });
   assert.deepEqual(afterRv.session.baseline.questions.map((q) => q.text), baseQuestions);
 
   // 4) PB가 자동 반영 항목 삭제 → suppressed_lessons에 기록되고 재학습 억제됨
@@ -181,7 +181,7 @@ test('개별 PB 자동 반영: 평가·수정 대화로 자동 학습되고, 미
   assert.equal(hist.versions.some((v) => v.kind === 'auto'), true);
 
   // 같은 취향을 반환하는 mock으로 새 평가 제출해도 다시 추가되지 않아야 함
-  const sub2 = await t.call(tok, `/api/v2/sessions/${rv2.session.id}/submit`, { ...BASE_SUBMIT, thresholdViews: thAll(rv2) });
+  const sub2 = await t.call(tok, `/api/v3/sessions/${rv2.session.id}/submit`, { ...BASE_SUBMIT, thresholdViews: thAll(rv2) });
   assert.equal(sub2.autoLearned.length, 0);
   assert.ok(learnCalls >= 2);
   const g2 = await t.call(tok, '/api/guidelines');
@@ -221,8 +221,8 @@ test('회사정책 반성 에이전트 + V2 시황 규칙 통합 + 섀도우 리
   const pb = await t.login('박서준');
   const admin = await t.login('관리자', 'admin-pass');
 
-  const rv = await t.call(pb, '/api/v2/review', { caseId: 'E01-1' });
-  await t.call(pb, `/api/v2/sessions/${rv.session.id}/submit`, {
+  const rv = await t.call(pb, '/api/v3/review', { caseId: 'E01-1' });
+  await t.call(pb, `/api/v3/sessions/${rv.session.id}/submit`, {
     ...BASE_SUBMIT,
     thresholdViews: thAll(rv),
     missing: '세후 과세 여부 확인 질문',
@@ -252,13 +252,13 @@ test('회사정책 반성 에이전트 + V2 시황 규칙 통합 + 섀도우 리
   const dec2 = await t.call(admin, `/api/candidates/${mrCand.id}/decide`, { decision: 'approve' });
   assert.equal(dec2.status, 'approved');
 
-  const mRules = await t.call(admin, '/api/v2/market-rules');
+  const mRules = await t.call(admin, '/api/v3/market-rules');
   assert.equal(mRules[0].status, '승인');
 
-  const fresh = await t.call(admin, '/api/v2/review', { caseId: 'A01-1' });
+  const fresh = await t.call(admin, '/api/v3/review', { caseId: 'A01-1' });
   assert.ok(fresh.session.baseline.questions.some((q) => q.text.includes('절세계좌 한도')));
 
-  const freshMarket = await t.call(admin, '/api/v2/review', { caseId: 'E01-1' });
+  const freshMarket = await t.call(admin, '/api/v3/review', { caseId: 'E01-1' });
   assert.ok(freshMarket.session.baseline.points.some((pt) => pt.text.includes('[시황 규칙]')));
 
   // 자기개선 성과 지표 API 검증

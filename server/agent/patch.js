@@ -219,7 +219,7 @@ export function applyProposalPatches(r, ops = [], ctx = {}) {
   return { applied, blocked, actionOverride };
 }
 
-// V2 시황별 상품 체크 규칙(marketRule)이 현재 안건의 시장·상황에 해당하는지 판정한다.
+// V3 시황별 상품 체크 규칙(marketRule)이 현재 안건의 시장·상황에 해당하는지 판정한다.
 export function matchesMarketRule(rule, { market = null, kase = null } = {}) {
   if (!rule || rule.type !== 'marketRule') return false;
   if (!market && !kase) return false;

@@ -1,5 +1,5 @@
-// V2 구성요소 자동 검사. docs/v2/component-map.md의 ID마다 실제 브라우저(Chrome headless)로 확인하고 회차별 로그를 남긴다.
-// 사용법: node scripts/v2-inspect.mjs <회차번호> [--shots]
+// V3 구성요소 자동 검사. docs/v3/component-map.md의 ID마다 실제 브라우저(Chrome headless)로 확인하고 회차별 로그를 남긴다.
+// 사용법: node scripts/v3-inspect.mjs <회차번호> [--shots]
 // 필요: Chrome 또는 Edge(CHROME_PATH로 지정 가능). 임시 DB를 쓰므로 실제 수집 DB는 건드리지 않는다.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,7 +12,7 @@ process.env.PB_LLM = 'off';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const round = String(process.argv[2] || '1').padStart(2, '0');
 const wantShots = process.argv.includes('--shots');
-const OUT = path.join(ROOT, 'docs', 'v2', 'inspection');
+const OUT = path.join(ROOT, 'docs', 'v3', 'inspection');
 const SHOTS = path.join(OUT, 'shots', `round-${round}`);
 fs.mkdirSync(OUT, { recursive: true });
 if (wantShots) fs.mkdirSync(SHOTS, { recursive: true });
@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const started = Date.now();
 
 // ---------- 결과 ----------
-const MAP = fs.readFileSync(path.join(ROOT, 'docs', 'v2', 'component-map.md'), 'utf8');
+const MAP = fs.readFileSync(path.join(ROOT, 'docs', 'v3', 'component-map.md'), 'utf8');
 const ALL_IDS = [...MAP.matchAll(/^\| ([A-Z]-\d\d) \| ([^|]+) \|/gm)].map((m) => ({ id: m[1], name: m[2].trim() }));
 const results = new Map();
 const check = (id, ok, detail = '') => {
@@ -31,7 +31,7 @@ const check = (id, ok, detail = '') => {
 };
 
 // ---------- 서버 ----------
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pbv2-inspect-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pbv3-inspect-'));
 const { server, db } = createApp({ dbFile: path.join(tmp, 'inspect.db'), adminCode: 'admin-code-1' });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}`;
@@ -45,8 +45,8 @@ const login = async (name, extra = {}) => (await call(null, '/api/login', { name
 // 다른 PB 두 명이 같은 안건을 다르게 평가해 의견이 갈린 안건, 공개/잠긴 안건을 만든다.
 const thAll = (rv, dir = 0) => Object.fromEntries((rv.session.baseline.situation?.thresholds || []).map((t) => [t.id, { dir }]));
 const seedSubmit = async (tok, caseId, patch = {}) => {
-  const rv = await call(tok, '/api/v2/review', { caseId });
-  return call(tok, `/api/v2/sessions/${rv.session.id}/submit`, { priority: '상', triggerView: 'right', thresholdViews: thAll(rv), scores: { client: 4, fit: 4, product: 3, risk: 4 }, comment: '시드 평가', ...patch });
+  const rv = await call(tok, '/api/v3/review', { caseId });
+  return call(tok, `/api/v3/sessions/${rv.session.id}/submit`, { priority: '상', triggerView: 'right', thresholdViews: thAll(rv), scores: { client: 4, fit: 4, product: 3, risk: 4 }, comment: '시드 평가', ...patch });
 };
 const pa = await login('검사PB가');
 const pb = await login('검사PB나');
@@ -162,14 +162,15 @@ async function audit(screen) {
 await step('C-09', async () => {
   const root = await fetch(`${BASE}/`, { redirect: 'manual' });
   const v1 = await (await fetch(`${BASE}/v1/`)).text();
-  const red = await fetch(`${BASE}/v2`, { redirect: 'manual' });
+  const red = await fetch(`${BASE}/v3`, { redirect: 'manual' });
+  const redV2 = await fetch(`${BASE}/v2/`, { redirect: 'manual' });
   const v1js = await (await fetch(`${BASE}/js/app.js`)).text();
-  check('C-09', root.headers.get('location') === '/v2/' && v1.includes('id="app"') && v1.includes('/js/app.js') && v1js.includes('수습 PB') && red.headers.get('location') === '/v2/',
-    `/ → ${root.status} ${root.headers.get('location')}, V1 /v1/ ${v1.length}B, /v2 → ${red.status} ${red.headers.get('location')}`);
+  check('C-09', root.headers.get('location') === '/v3/' && v1.includes('id="app"') && v1.includes('/js/app.js') && v1js.includes('수습 PB') && red.headers.get('location') === '/v3/' && redV2.headers.get('location') === '/v3/',
+    `/ → ${root.status} ${root.headers.get('location')}, V1 /v1/ ${v1.length}B, /v3 → ${red.status} ${red.headers.get('location')}, /v2/ → ${redV2.status} ${redV2.headers.get('location')}`);
 });
 
 // C-08 로그인
-await nav(`${BASE}/v2/`);
+await nav(`${BASE}/v3/`);
 await audit('로그인');
 await step('C-08', async () => {
   const bad = await ev(`const f=q('#login'); f.name.value='검사PB가'; f.password.value='wrong-pass'; f.requestSubmit(); await sleep(700); return {hash:location.hash, toast:txt('#toast'), stay:!!q('#login')};`);
@@ -178,8 +179,8 @@ await step('C-08', async () => {
 });
 const myToken = await ev('return localStorage.getItem("pb_token")');
 // 작성 중 정렬 검사를 위해 우선 안건이 아닌 안건 하나에 임시 저장을 만든다.
-await call(myToken, '/api/v2/drafts/A03-1', { data: { prio: '중' } });
-await nav(`${BASE}/v2/#/board`);
+await call(myToken, '/api/v3/drafts/A03-1', { data: { prio: '중' } });
+await nav(`${BASE}/v3/#/board`);
 await shot('01-board');
 
 // C-01~C-05 공통 헤더·글꼴
@@ -187,11 +188,11 @@ await step(['C-01', 'C-02', 'C-03', 'C-04', 'C-05'], async () => {
   const r = await ev(`await document.fonts.ready; const logo=q('.logo'); const ls=cs(logo); const links=qa('.gnb nav a'); const b=cs(document.body);
     return {logo:{t:logo.textContent.trim(), f:ls.fontFamily, s:ls.fontSize, c:ls.color, h:logo.getAttribute('href'), loaded:document.fonts.check('24px "Bithumb Gothic"')},
       menu:links.map(a=>a.textContent.replace(' (관리자 전용)','').trim()), menuStyle:links.slice(0,4).map(a=>cs(a).color+'/'+cs(a).fontWeight), menuCur:links.map(a=>cs(a).color),
-      data:{svg:links.slice(4).every(a=>a.querySelector('svg')), c:cs(links[5]).color},
+      data:{svg:!!links[4]?.querySelector('svg'), c:cs(links[4]).color},
       who:txt('.gnb .who b'), logout:{t:txt('.gnb .who button'), r:cs('.gnb .who button').borderRadius},
       body:{f:b.fontFamily, n:b.fontVariantNumeric, bg:b.backgroundColor, pre:document.fonts.check('16px Pretendard')}};`);
   check('C-01', r.logo.t === 'PB maker' && r.logo.f.includes('Bithumb Gothic') && r.logo.s === '24px' && r.logo.c === 'rgb(7, 187, 112)' && r.logo.h === '#/board' && r.logo.loaded, JSON.stringify(r.logo));
-  check('C-02', JSON.stringify(r.menu) === JSON.stringify(['평가할 안건', 'PB 의견 비교', '제안 기준', '변경 이력', '제안 개선 관리', '데이터 관리']) && r.menuStyle.every((x) => x === 'rgb(58, 61, 78)/600'), `${r.menu.join(' · ')} / ${r.menuStyle[0]}`);
+  check('C-02', JSON.stringify(r.menu) === JSON.stringify(['평가할 안건', 'PB 의견 비교', '제안 기준', '변경 이력', '데이터 관리']) && r.menuStyle.every((x) => x === 'rgb(58, 61, 78)/600'), `${r.menu.join(' · ')} / ${r.menuStyle[0]}`);
   check('C-03', r.data.svg && r.data.c === 'rgb(107, 114, 128)', JSON.stringify(r.data));
   check('C-05', r.body.f.startsWith('Pretendard') && r.body.n === 'tabular-nums' && r.body.bg === 'rgb(251, 252, 254)' && r.body.pre, JSON.stringify(r.body));
   check('C-04', r.who === '이나연 PB' && r.logout.t === '로그아웃' && r.logout.r === '999px', `${r.who} / ${r.logout.t} ${r.logout.r}`);
@@ -224,7 +225,7 @@ await step('B-08', async () => {
   check('B-08', r.sorted && r.ranks.includes(0) && r.ranks.includes(1) && r.ranks.includes(2), `순서 ${r.ranks.join('')}, 작성 중 ${r.draft.join(',')}`);
 });
 await step('B-10', async () => {
-  await nav(`${BASE}/v2/#/board`);
+  await nav(`${BASE}/v3/#/board`);
   const r = await ev(`const b=q('[data-act="more"][data-col="todo"]'); const label=b?.textContent.trim(); const before=qa('.col-list.c2 .item').length; const n=Number(txt('.col .count')); await click(b); return {label, before, after:qa('.col-list.c2 .item').length, n, gone:!q('[data-act="more"][data-col="todo"]')};`);
   check('B-10', /^나머지 \d+건 더 보기$/.test(r.label) && r.before === 16 && r.after === r.n && r.gone, `${r.label}: ${r.before} → ${r.after}/${r.n}`);
 });
@@ -242,7 +243,7 @@ await step('B-05', async () => {
 });
 await step(['B-14', 'R-02'], async () => {
   const r = await ev(`await click(q('a.item[href="#/review/A01-1"]'),1300); const h=location.hash; const t=txt('h1'); const st=txt('#rv-status'); await go('#/board',1000); const it=q('a.item[href="#/review/A01-1"]'); return {h, t, st, stillTodo:!!it, draft:!!it?.querySelector('.badge.draft')};`);
-  const api = await call(myToken, '/api/v2/board');
+  const api = await call(myToken, '/api/v3/board');
   const k = api.cases.find((x) => x.id === 'A01-1');
   check('B-14', r.h === '#/review/A01-1' && r.t === '예수금 4,200만원이 45일째 그대로', `${r.h} ${r.t}`);
   check('R-02', r.st === '미평가' && r.stillTodo && !r.draft && k.status === 'todo' && !k.drafting, `열기 전후 상태: ${r.st}, 목록 ${k.status}/${k.drafting}`);
@@ -250,7 +251,7 @@ await step(['B-14', 'R-02'], async () => {
 });
 
 // R. 안건 검토 (A01-1)
-await nav(`${BASE}/v2/#/review/A01-1`, 1600);
+await nav(`${BASE}/v3/#/review/A01-1`, 1600);
 await shot('02-review');
 await audit('안건 검토');
 await step(['R-01', 'R-04', 'R-05', 'R-06', 'R-07', 'R-08', 'R-10', 'R-11', 'R-12', 'R-14', 'R-27'], async () => {
@@ -329,13 +330,13 @@ await step(['R-17', 'R-18'], async () => {
     const comps=qa('[data-ch="reject"]').length; const cb=q('#rej-0'); cb.click(); await sleep(100);
     await type('#missing','육아휴직 기간 적립 계획 질문'); const tend=qa('[data-act="tend"][data-k="act"]').map(b=>b.textContent); await click('#act-3'); await click('#bold-1'); await type('#principle','생애 이벤트 6개월 전에는 먼저 연락');
     return {groups, marks, a1, a2, exec:qa('[data-act="exec"]').map(b=>b.textContent), timing:qa('[data-act="timing"]').map(b=>b.textContent), comps, checked:q('#rej-0').checked, tend, tendSel:q('#act-3').getAttribute('aria-pressed'), labels:qa('details[data-sec="polish"] legend, details[data-sec="polish"] .lbl > span:first-child').map(x=>x.textContent.trim().slice(0,10))};`);
-  const sess = await call(myToken, '/api/v2/review', { caseId: 'A01-1' });
+  const sess = await call(myToken, '/api/v3/review', { caseId: 'A01-1' });
   check('R-17', r.groups.join() === '운용 제안,정보·상담,관리 업무,보류' && r.marks.length === 1 && r.marks[0] === sess.session.proposal.action && r.a1 === 'true' && r.a2 === 'false' && r.exec.join() === '에이전트가 바로 알림·기록,PB 확인 후 진행,PB가 직접 판단' && r.timing.join() === '오늘 바로,이번 주 안에,다음 정기 상담 때,연락하지 않음', `${r.groups.join('/')}, AI PB 표시 ${r.marks.join()}`);
   check('R-18', r.comps === (sess.session.baseline.components || []).length && r.checked && r.tend.join() === '훨씬 신중,신중,적절,적극,훨씬 적극' && r.tendSel === 'true', `요소 ${r.comps}개, 체크 ${r.checked}, ${r.tend.join('/')}`);
 });
 await step('R-24', async () => {
   await sleep(1300);
-  await nav(`${BASE}/v2/#/review/A01-1`, 1600);
+  await nav(`${BASE}/v3/#/review/A01-1`, 1600);
   const r = await ev(`return {cnt:txt('#submit-cnt'), rules:qa('.rule-card').length, rej:q('#rej-0')?.checked, st:txt('#rv-status'), val:q('#thv-P01')?.value, reason:q('#reason').value};`);
   const b = await ev(`await go('#/board',1200); const it=q('a.item[href="#/review/A01-1"]'); return {draft:!!it?.querySelector('.badge.draft'), inTodo:!!it?.closest('.col-list.c2')};`);
   check('R-24', r.cnt === '(기본 평가 5/5)' && r.rules === 1 && r.rej && r.st === '작성 중' && r.val === '1,500' && b.draft && b.inTodo, `복원: ${r.cnt}, 규칙 ${r.rules}, 제안값 ${r.val}, 목록 작성 중 ${b.draft}`);
@@ -380,7 +381,7 @@ await audit('안건 검토(시장 안건)');
 
 // A-07 키보드만으로 평가 제출 (A02-2)
 await step(['A-07', 'A-08'], async () => {
-  await nav(`${BASE}/v2/#/review/A02-2`, 1600);
+  await nav(`${BASE}/v3/#/review/A02-2`, 1600);
   const targets = await ev(`return ['prio-1','alert-right',...qa('[data-act="th"]').filter(b=>b.textContent==='적절').map(b=>b.id),'star-client-3','star-fit-3','star-product-3','star-risk-3'];`);
   const tabTo = async (id) => {
     for (let i = 0; i < 400; i++) {
@@ -411,21 +412,21 @@ await step(['A-07', 'A-08'], async () => {
 
 // A-02 상태 속성
 await step('A-02', async () => {
-  await nav(`${BASE}/v2/#/review/A07-1`, 1600);
+  await nav(`${BASE}/v3/#/review/A07-1`, 1600);
   const r = await ev(`const tog=qa('.seg button,.chip,.star'); const miss=tog.filter(b=>!b.hasAttribute('aria-pressed')).length; const c=q('#collapse'); const det=qa('#eval-panel details > summary').length;
     await click('#collapse',150); const rail=q('#rail'); const r={miss, n:tog.length, exp:c.getAttribute('aria-expanded'), ctrl:c.getAttribute('aria-controls'), det, railExp:rail.getAttribute('aria-expanded'), railCtrl:rail.getAttribute('aria-controls')}; await click(rail,150); return r;`);
   check('A-02', r.miss === 0 && r.exp === 'true' && r.ctrl === 'eval-panel' && r.railExp === 'false' && r.railCtrl === 'eval-panel' && r.det >= 3, `토글 ${r.n}개 중 aria-pressed 없음 ${r.miss}, 접기 ${r.exp}/${r.ctrl}, 섹션 details ${r.det}`);
 });
 
 // P. PB 의견 비교
-await nav(`${BASE}/v2/#/compare`, 1500);
+await nav(`${BASE}/v3/#/compare`, 1500);
 await shot('03-compare');
 await audit('PB 의견 비교');
 await step(['P-01', 'P-02', 'P-03', 'P-04', 'P-06'], async () => {
   const r = await ev(`const stats=qa('.stat').map(s=>s.querySelector('.k').textContent+':'+s.querySelector('.v').textContent.replace(/\\s+/g,''));
     const rows=qa('.ctbl tbody tr').map(tr=>({t:tr.cells[0].innerText.replace(/\\n+/g,' | '), n:tr.cells[1].textContent, open:!!tr.querySelector('.agree'), pct:tr.querySelector('.agree span')?.textContent, bar:tr.querySelector('.bar > div')&&cs(tr.querySelector('.bar > div')).backgroundColor, lock:tr.cells[2].innerText.trim(), act:tr.querySelector('a').textContent, href:tr.querySelector('a').getAttribute('href'), border:cs(tr.querySelector('a')).borderTopColor, major:tr.cells[3].textContent}));
     return {h1:txt('h1'), p:txt('.page-head p'), stats, splitC:cs(qa('.stat .v')[3]).color, head:qa('.ctbl th').map(t=>t.textContent.trim()), rows, foot:txt('.sec-foot a'), footH:q('.sec-foot a').getAttribute('href')};`);
-  const api = await call(myToken, '/api/v2/compare');
+  const api = await call(myToken, '/api/v3/compare');
   check('P-01', r.h1 === 'PB 의견 비교' && r.p === '같은 안건에 대한 PB들의 판단을 비교합니다. 다른 PB의 의견은 내가 평가를 제출한 안건부터 공개됩니다.', r.h1);
   check('P-02', r.stats.length === 4 && r.stats[0] === `PB 응답이 있는 안건:${api.summary.withResponses}/${api.summary.total}` && r.stats[1] === `누적 평가:${api.summary.feedback}건` && r.stats[2] === `참여 PB:${api.summary.pbs}명` && r.stats[3] === `의견이 갈린 안건:${api.summary.split}건` && r.splitC === 'rgb(138, 75, 0)', r.stats.join(' / '));
   const open = r.rows.filter((x) => x.open);
@@ -461,12 +462,6 @@ await step('O-03', async () => {
   check('O-03', r.h1 === '데이터 관리' && r.t.includes('관리자 전용') && !errs.length && !v1.includes('fixShell()'), `V2 오류 ${errs.length}, V1 fixShell 호출 ${v1.includes('fixShell()')}`);
 });
 await audit('데이터 관리(일반)');
-await step('I-01', async () => {
-  const r = await ev(`await go('#/improve',1200); const links=qa('.gnb nav a').map(a=>a.textContent.trim()); return {h1:txt('h1'), t:document.getElementById('app').innerText, menu:links.some(t=>t.startsWith('제안 개선 관리')), lock:!!q('.gnb a[href="#/improve"] svg')};`);
-  const res = await fetch(`${BASE}/api/v2/admin/pipeline`, { headers: { authorization: `Bearer ${myToken}` } });
-  check('I-01', r.h1 === '제안 개선 관리' && r.t.includes('관리자 전용') && r.menu && r.lock && res.status === 403, `PB 화면: 관리자 전용 안내, API ${res.status}`);
-});
-await audit('제안 개선 관리(일반)');
 await step('O-05', async () => {
   const r = await ev(`await go('#/archive',1500); const a={h1:txt('h1'), cells:qa('.matrix a.cell').length}; await click(q('.matrix a.cell'),1500); a.h=location.hash; a.panel=!!q('#eval-panel'); return a;`);
   check('O-05', r.h1.startsWith('보관함') && r.cells === 40 && r.h.startsWith('#/review/m') && r.panel, `칸 ${r.cells}개 → ${decodeURIComponent(r.h)}`);
@@ -488,42 +483,6 @@ await step('O-04', async () => {
 await ev(`await go('#/data',1300); return 1`);
 await audit('데이터 관리(관리자)');
 
-// 제안 개선 관리: 같은 의견을 낸 PB 3명을 더 만들어 AI 개선안이 생기게 한다.
-for (const name of ['개선검사PB1', '개선검사PB2', '개선검사PB3']) {
-  const tok = await login(name);
-  const rv = await call(tok, '/api/v2/review', { caseId: 'A01-1' });
-  const th = Object.fromEntries((rv.session.baseline.situation?.thresholds || []).map((x) => [x.id, { dir: 0 }]));
-  await call(tok, `/api/v2/sessions/${rv.session.id}/submit`, { priority: '상', triggerView: 'right', thresholdViews: th, scores: { client: 3, fit: 3, product: 3, risk: 3 }, comment: '정보가 부족하면 제안보다 추가 확인을 먼저 해야 합니다', preferredAction: 'no_action' });
-}
-await step(['I-02', 'I-03'], async () => {
-  const r = await ev(`await go('#/improve',1500); const a={run:txt('[data-act="imp-run"]'), last:txt('.imp-run .muted'), stages:qa('.flow .stage').map(b=>b.innerText.replace(/\\n+/g,' '))};
-    await click('[data-act="imp-run"]',2500); a.toast=txt('#toast'); a.tab=txt('[role=tab][aria-selected=true]'); a.after=txt('[data-act="imp-run"]'); a.last2=txt('.imp-run .muted');
-    await click('.flow .stage[data-tab="applied"]',400); a.stageTab=txt('[role=tab][aria-selected=true]'); a.pressed=q('.flow .stage[data-tab="applied"]').getAttribute('aria-pressed'); return a;`);
-  check('I-02', /새 피드백 \d+건/.test(r.run) && /개선안 \d+건 확인/.test(r.toast) && r.tab === '개선안 검토' && !/새 피드백/.test(r.after) && r.last2 !== r.last, `${r.run} → ${r.toast} / ${r.last2}`);
-  check('I-03', r.stages.length === 4 && /피드백 수집 \d+건/.test(r.stages[0]) && /건 대기/.test(r.stages[1]) && /승인 \d+/.test(r.stages[2]) && /v\d/.test(r.stages[3]) && r.stageTab === '반영 이력' && r.pressed === 'true', r.stages.join(' | '));
-});
-await audit('제안 개선 관리(반영 이력)');
-await step(['I-04', 'I-07'], async () => {
-  const r = await ev(`await go('#/improve',1300); await click('[role=tab][data-tab="feedback"]',400); const a={rows:qa('.imp-fb tbody tr').length, head:qa('.imp-fb th').map(t=>t.textContent)};
-    await click('[data-act="imp-fb"][data-f="diff"]',400); a.diff=qa('.imp-fb tbody tr').length; a.diffAll=qa('.imp-fb tbody tr').every(tr=>tr.innerText.includes('다름')); a.pressed=q('[data-act="imp-fb"][data-f="diff"]').getAttribute('aria-pressed');
-    await click('[data-act="imp-fb"][data-f="all"]',400); const b=q('[data-act="imp-goto"]'); a.badge=b?.textContent; const id=b?.dataset.id; await click(b,600);
-    a.tab=txt('[role=tab][aria-selected=true]'); a.flash=q('#imp-c-'+id)?.classList.contains('flash');
-    const ev=q('#imp-c-'+id+' [data-act="imp-ev"]'); if(ev){a.exp0=ev.getAttribute('aria-expanded'); await click(ev,400); a.exp1=q('#imp-c-'+id+' [data-act="imp-ev"]').getAttribute('aria-expanded'); a.evItems=qa('#imp-c-'+id+' .ev-list li').length;} return a;`);
-  check('I-04', r.rows > 0 && r.head.length === 7 && r.diff > 0 && r.diff <= r.rows && r.diffAll && r.pressed === 'true', `전체 ${r.rows}건, AI 제안과 다름 ${r.diff}건`);
-  check('I-07', !!r.badge && r.tab === '개선안 검토' && r.flash && r.exp0 === 'false' && r.exp1 === 'true' && r.evItems > 0, `${r.badge} → ${r.tab}, 근거 ${r.evItems}건 펼침`);
-});
-await audit('제안 개선 관리(개선안 검토)');
-await step(['I-05', 'I-06', 'I-08'], async () => {
-  const r = await ev(`await go('#/improve',1300); const cols=qa('.kb-col').map(c=>c.querySelector('.kb-head').innerText.replace(/\\n+/g,' ')); const first=q('.kb-col .imp-cand'); const a={cols, firstCompany:first?.innerText.includes('회사정책'), src:!!first?.querySelector('.badge.xs')};
-    const card=qa('.kb-col:first-child .imp-cand').find(c=>c.innerText.includes('회사정책')); const id=card.id.replace('imp-c-',''); const ta=q('#imp-text-'+id); ta.value=ta.value+' (검사 수정)';
-    await click(card.querySelector('[data-d="approve"]'),1500); a.toast=txt('#toast'); a.approved=q('.kb-col:nth-child(2)').innerText.includes('(검사 수정)');
-    const rej=qa('.kb-col:first-child .imp-cand')[0]; const rid=rej?.id; if(rej){await click(rej.querySelector('[data-d="reject"]'),1500); a.rejected=!!q('.kb-col:nth-child(3) #'+rid);}
-    await click('[role=tab][data-tab="applied"]',400); a.bars=qa('.bar-row').length; a.tl=qa('.timeline > li').length; a.cur=txt('.timeline > li.cur .tl-head'); a.linked=!!q('.timeline > li.cur [data-act="imp-goto"]'); a.hist=!!q('a[href="#/history/company"]'); return a;`);
-  check('I-05', r.cols.length === 4 && r.firstCompany && r.src, r.cols.join(' / '));
-  check('I-06', /회사정책 v[\d.]+으로 제안에 반영/.test(r.toast) && r.approved && r.rejected, `${r.toast}, 수정 문구로 승인 ${r.approved}, 반려 이동 ${r.rejected}`);
-  check('I-08', r.bars > 0 && r.tl >= 2 && /현재/.test(r.cur) && r.linked && r.hist, `수용률 막대 ${r.bars}, 버전 ${r.tl}개, ${r.cur}`);
-});
-
 // ---------- 감사 결과 정리 ----------
 const flat = (key) => Object.entries(auditAll).flatMap(([s, a]) => (a[key] || []).map((x) => `${s}: ${x}`));
 const auditErr = Object.entries(auditAll).filter(([, a]) => a.error).map(([s, a]) => `${s}: ${a.error}`);
@@ -537,15 +496,15 @@ check('A-06', !flat('lowContrast').length && !flat('weakBorder').length, [...fla
 check('C-10', !consoleErrors.length, consoleErrors.slice(0, 5).join(' / ') || '오류 없음');
 
 // ---------- 서버 검사(단위 테스트) ----------
-const t = spawnSync(process.execPath, ['--test', '--test-force-exit', '--test-timeout=30000', 'test/engine.test.js', 'test/api.test.js', 'test/v2.test.js'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PB_LLM: 'off' } });
+const t = spawnSync(process.execPath, ['--test', '--test-force-exit', '--test-timeout=30000', 'test/engine.test.js', 'test/api.test.js', 'test/v3.test.js'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, PB_LLM: 'off' } });
 const tout = t.stdout || '';
 const passed = (name) => new RegExp(`✔ ${name}`).test(tout);
 const tp = (tout.match(/ℹ pass (\d+)/) || [])[1];
 const tf = (tout.match(/ℹ fail (\d+)/) || [])[1];
-check('S-02', passed('V2: 안건을 열기만 해서는'), '임시 저장·작성 중 단위 검사');
-check('S-03', passed('V2: PB 의견 비교는 평가한 안건만 공개하고 우선순위 표를 집계한다'), '우선순위 집계 단위 검사');
-check('S-04', passed('V2: 시황 규칙은'), '시황 규칙 저장 단위 검사');
-check('S-05', passed('V2: 기본 평가 필수 항목을 검사하고'), '평가 제출 새 필드 단위 검사');
+check('S-02', passed('V3: 안건을 열기만 해서는'), '임시 저장·작성 중 단위 검사');
+check('S-03', passed('V3: PB 의견 비교는 평가한 안건만 공개하고 우선순위 표를 집계한다'), '우선순위 집계 단위 검사');
+check('S-04', passed('V3: 시황 규칙은'), '시황 규칙 저장 단위 검사');
+check('S-05', passed('V3: 기본 평가 필수 항목을 검사하고'), '평가 제출 새 필드 단위 검사');
 check('S-06', t.status === 0 && tf === '0', `단위 테스트 통과 ${tp} / 실패 ${tf}`);
 
 // ---------- 정리·기록 ----------
@@ -563,7 +522,7 @@ const rate = Math.round((ok / rows.length) * 1000) / 10;
 const now = new Date();
 const stamp = now.toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', hour12: false });
 const cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
-const md = `# V2 검사 로그 · ${Number(round)}회차
+const md = `# V3 검사 로그 · ${Number(round)}회차
 
 - 실행 시각: ${stamp} (소요 ${Math.round((Date.now() - started) / 1000)}초)
 - 환경: Chrome headless 1920×1080, 임시 DB(검사용 PB 2명이 안건 3개를 먼저 평가), 규칙 엔진 모드

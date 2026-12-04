@@ -1,5 +1,5 @@
 // 회사정책 반성·합성 에이전트:
-// 1) V2 시황별 상품 체크 규칙(market_rules)을 공용 회사정책 후보로 통합
+// 1) V3 시황별 상품 체크 규칙(market_rules)을 공용 회사정책 후보로 통합
 // 2) LLM 연결 시 비정형 피드백(comment, missing, 수정 대화 diff, marketView.reason)에서 실행 가능한 회사정책 후보를 합성
 import { askJson, llmEnabled, PATCH_OP_SCHEMA } from '../llm.js';
 import { ACTIONS, MARKET_TYPES, CLIENT_TYPES } from '../engine.js';
@@ -47,7 +47,7 @@ const REFLECT_SCHEMA = {
   },
 };
 
-// V2 market_rules(상태 '후보')를 그룹화해 실행 가능한 회사정책 후보로 변환한다.
+// V3 market_rules(상태 '후보')를 그룹화해 실행 가능한 회사정책 후보로 변환한다.
 export function deriveMarketRuleCandidates(db) {
   let rows = [];
   try {

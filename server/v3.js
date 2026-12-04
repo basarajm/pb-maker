@@ -1,11 +1,9 @@
-// V2 화면(업무 도구형 UI)을 위한 API. 기존 API·데이터는 그대로 두고, V2에 필요한 것만 더한다.
+// V3 화면(업무 도구형 UI)을 위한 API. 기존 API·데이터 및 /api/v2/* 호환을 유지하면서 V3 기능을 제공한다.
 // - 안건 상태: 미평가 / 평가 완료 두 가지. 안건을 열기만 해서는 바뀌지 않고, 평가를 제출해야 평가 완료가 된다.
 // - 작성 중: PB별·안건별 임시 저장(drafts)이 있으면 미평가 목록에 '작성 중'으로 표시한다.
 // - 평가서 새 항목: 우선순위 투표(상/중/하), 영역별 별점 4개, 시황별 상품 체크 규칙.
 import { now, parse } from './db.js';
-import { allFeedback, summarizeScenario, listCandidates } from './analysis.js';
-import { computeMetrics } from './agent/replay.js';
-import { recentAgentRuns } from './agent/memory.js';
+import { allFeedback, summarizeScenario } from './analysis.js';
 import { ACTIONS } from './engine.js';
 import { CATEGORIES, NATURES, EXECUTION_MODES, TIMINGS, TRIGGER_VIEWS } from './cases.js';
 import * as G from './guidelines.js';
@@ -14,12 +12,13 @@ export const PRIORITIES = ['상', '중', '하'];
 export const RULE_INDICATORS = ['코스피', '미국 증시', '기준금리', '원/달러 환율', '유가', '금 시세'];
 export const RULE_DIRECTIONS = ['오르면', '내리면', '급변하면'];
 export const RULE_ACTIONS = ['보유 고객에게 알림', '비중 점검 제안', '신규 매수 검토', '매도·축소 검토'];
-export const V2_SCORE_ITEMS = [
+export const V3_SCORE_ITEMS = [
   { id: 'client', label: '고객 판단' },
   { id: 'fit', label: '제안 적합성' },
   { id: 'product', label: '상품 선정' },
   { id: 'risk', label: '리스크·고지' },
 ];
+export const V2_SCORE_ITEMS = V3_SCORE_ITEMS;
 // 시황 규칙 섹션을 어느 안건에 보일지는 아직 정하지 않았다. 'market'으로 바꾸면 시장 정보가 있는 안건에만 보인다.
 export const MARKET_RULES_SCOPE = () => (process.env.PB_MARKET_RULES_SCOPE === 'market' ? 'market' : 'all');
 
@@ -39,7 +38,7 @@ const CLIENT_LABELS = {
 export const ruleText = ({ indicator, threshold, direction, product, action }) =>
   `${indicator || '[시황]'} ${threshold ? `${threshold} 이상 ` : ''}${direction || '[움직임]'} → ${product || '[상품]'} · ${action || '[할 일]'}`;
 
-// 게임 컨셉 용어를 업무 용어로 바꾼다. 기존 데이터(후보 문구, 대화)에 남아 있는 표현도 V2 화면에서는 보이지 않게 한다.
+// 게임 컨셉 용어를 업무 용어로 바꾼다. 기존 데이터(후보 문구, 대화)에 남아 있는 표현도 V3 화면에서는 보이지 않게 한다.
 export const term = (v) => {
   if (typeof v === 'string') return v.replace(/수습 ?PB ?새봄/g, 'AI PB').replace(/수습 ?PB/g, 'AI PB').replace(/새봄/g, 'AI PB');
   if (Array.isArray(v)) return v.map(term);
@@ -47,7 +46,7 @@ export const term = (v) => {
   return v;
 };
 
-export function migrateV2(db) {
+export function migrateV3(db) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS drafts (
       pb_id INTEGER NOT NULL REFERENCES pbs(id),
@@ -89,9 +88,11 @@ const isFilled = (v) => {
   return !!v;
 };
 
-export function registerV2(ctx) {
-  const { route, db, HttpError, caseOf, caseScene, sessionView, getSession, normalize, draftFor, openSessionRow, chatTurn, products, markets, clients, caseData, canSeeAnswers, isArchived, readJson, learnFromPbFeedback, retrieveMemories, polishProposal, llmEnabled } = ctx;
-  migrateV2(db);
+export function registerV3(ctx) {
+  const { route, db, HttpError, caseOf, caseScene, sessionView, getSession, normalize, draftFor, openSessionRow, chatTurn, products: productsSrc, markets, clients, caseData: caseDataSrc, canSeeAnswers, isArchived, readJson, learnFromPbFeedback, retrieveMemories, polishProposal, llmEnabled, isPolicyManager = (m) => !!m?.is_admin, getSetting = () => undefined, notifications, campaigns, discussions } = ctx;
+  const products = () => (typeof productsSrc === 'function' ? productsSrc() : productsSrc);
+  const caseData = () => (typeof caseDataSrc === 'function' ? caseDataSrc() : caseDataSrc);
+  migrateV3(db);
   const STRIP = (() => {
     try {
       return readJson('case_strip.json');
@@ -130,25 +131,51 @@ export function registerV2(ctx) {
   };
 
   // ---------- 화면 1: 평가할 안건 ----------
-  route('GET', '/api/v2/board', ({ me }) => {
+  route('GET', '/api/v3/board', ({ me }) => {
     const cs = clients();
     const ms = markets();
-    const done = new Set(db.prepare('SELECT DISTINCT case_id FROM feedback WHERE pb_id=?').all(me.id).map((r) => r.case_id));
+    const latestVer = G.latest(db, 'company').version;
+    const myDoneRows = db.prepare('SELECT case_id, company_version, revision_count FROM feedback WHERE pb_id=? ORDER BY id').all(me.id);
+    const doneMap = new Map();
+    for (const r of myDoneRows) doneMap.set(r.case_id, { version: r.company_version, revisions: r.revision_count || 0 });
     const drafts = new Set(db.prepare('SELECT case_id FROM drafts WHERE pb_id=?').all(me.id).map((r) => r.case_id));
     const groups = {};
     for (const f of allFeedback(db)) (groups[f.caseId] ||= []).push(f);
     const pbCount = (id) => new Set((groups[id] || []).map((f) => f.pbId)).size;
-    const cases = caseData.map((k) => {
-      const isMine = done.has(k.id);
+    const activeCampaigns = campaigns ? campaigns.list(me, false) : [];
+    const campByCase = new Map();
+    for (const cm of activeCampaigns) {
+      for (const cid of cm.caseIds) {
+        if (!campByCase.has(cid)) campByCase.set(cid, []);
+        campByCase.get(cid).push(cm.id);
+      }
+    }
+    const cases = caseData().map((k) => {
+      const mine = doneMap.get(k.id);
+      const isMine = !!mine;
       const sum = isMine && groups[k.id] ? summarizeScenario(groups[k.id]) : null;
       return {
         id: k.id, title: k.title, desc: k.trigger, category: k.category, categoryLabel: CATEGORIES[k.category], nature: k.nature, natureLabel: NATURES[k.nature],
         ruleIds: k.ruleIds, client: caseClientLabel(k, cs, ms), priority: !!k.featured, drafting: !isMine && drafts.has(k.id),
         status: isMine ? 'done' : 'todo', responders: pbCount(k.id), agree: sum ? Math.round(sum.consensus * 100) : null,
+        policyChanged: isMine && mine.version !== latestVer,
+        evaluatedVersion: mine?.version || null,
+        currentVersion: latestVer,
+        revisionCount: mine?.revisions || 0,
+        campaignIds: campByCase.get(k.id) || [],
       };
     });
     const archived = db.prepare(`SELECT COUNT(*) AS n FROM feedback WHERE case_id LIKE '%:%'`).get().n;
-    return term({ me: { name: me.name, isAdmin: !!me.is_admin }, categories: Object.fromEntries(Object.entries(CATEGORIES).filter(([c]) => c !== 'Z')), cases, archive: { scenarios: ms.length * cs.length, feedback: archived } });
+    const unread = notifications ? notifications.listFor(me.id, 1).unreadCount : 0;
+    return term({
+      me: { name: me.name, role: me.role || 'pb', isAdmin: !!me.is_admin, isPolicy: isPolicyManager(me) },
+      categories: Object.fromEntries(Object.entries(CATEGORIES).filter(([c]) => c !== 'Z')),
+      cases,
+      campaigns: activeCampaigns,
+      unreadNotifications: unread,
+      companyVersion: latestVer,
+      archive: { scenarios: ms.length * cs.length, feedback: archived },
+    });
   });
 
   // ---------- 화면 2: 안건 검토 ----------
@@ -177,29 +204,43 @@ export function registerV2(ctx) {
     const reviseLog = submitted ? msgs.filter((m) => m.role !== 'system' && m.created_at >= row.submitted_at).map((m) => ({ who: m.role === 'pb' ? 'me' : 'ai', text: m.text })) : [];
     const v2 = parse(fbRow?.v2, {});
     const pbVer = G.latest(db, 'pb', me.id);
+    const latestCompanyVersion = G.latest(db, 'company').version;
+    const revisionsHistory = fbRow
+      ? db.prepare('SELECT rev_no, kind, company_version, preferred_action, comment, reason, created_at FROM feedback_revisions WHERE feedback_id=? ORDER BY rev_no DESC').all(fbRow.id).map((r) => ({
+          revNo: r.rev_no, kind: r.kind, companyVersion: r.company_version, preferredAction: r.preferred_action,
+          preferredActionLabel: ACTIONS[r.preferred_action] || r.preferred_action, comment: r.comment, reason: r.reason, createdAt: r.created_at,
+        }))
+      : [];
+    const pastEvaluations = db.prepare(`SELECT id, company_version, preferred_action, revision_count, created_at FROM feedback WHERE pb_id=? AND case_id=? ORDER BY id DESC`).all(me.id, view.caseId);
     return term({
-      session: { id: view.id, status: view.status, caseId: view.caseId, case: view.case, market: view.market, client: view.client, targets: view.targets, baseline: view.baseline, proposal: view.proposal, companyVersion: view.companyVersion },
-      status: submitted || isDone(me.id, view.caseId) ? 'done' : isFilled(draft) ? 'draft' : 'todo',
+      session: { id: view.id, status: view.status, caseId: view.caseId, case: view.case, market: view.market, client: view.client, targets: view.targets, baseline: view.baseline, proposal: view.proposal, companyVersion: view.companyVersion, latestCompanyVersion },
+      status: submitted ? 'done' : isFilled(draft) ? 'draft' : 'todo',
       draft,
       submittedForm: submitted ? v2.form || null : null,
+      feedbackId: fbRow?.id || null,
+      revisionCount: fbRow?.revision_count || 0,
+      revisionsHistory,
+      canReevaluate: submitted && view.companyVersion !== latestCompanyVersion,
+      pastEvaluationCount: pastEvaluations.length,
       strip: strip(k, view),
       responders: responderCount(view.caseId),
       revision: revisions + 1,
       reviseLog,
-      showMarketRules: MARKET_RULES_SCOPE() === 'all' || !!k.marketId,
+      showMarketRules: (getSetting('market_rules_scope') || MARKET_RULES_SCOPE()) === 'all' || !!k.marketId,
       pbProfile: { version: pbVer?.version || null, count: pbVer?.items?.length || 0 },
     });
   };
 
-  route('POST', '/api/v2/review', async ({ me, body }) => {
+  route('POST', '/api/v3/review', async ({ me, body }) => {
     const caseId = String(body.caseId || '');
-    // 이미 제출한 안건은 제출한 세션을 연다. 안건을 열어도 평가 상태는 바뀌지 않는다.
-    const row = await openSessionRow(me, caseId, false);
+    const reevaluate = !!body.reevaluate;
+    // 이미 제출한 안건은 제출한 세션을 연다. 단, 정책 버전이 변경되어 재평가를 명시 요청한 경우 새 기준안으로 새 세션을 연다.
+    const row = await openSessionRow(me, caseId, reevaluate);
     return reviewView(me, row);
   });
 
   // 내 PB 취향 적용 미리보기: 1차 기준안과 세션 스냅샷을 바꾸지 않고, 개인 기준·교정 기억이 반영된 참고 제안서를 생성한다.
-  route('POST', '/api/v2/review/preview', async ({ me, body }) => {
+  route('POST', '/api/v3/review/preview', async ({ me, body }) => {
     const k = caseOf(String(body.caseId || ''));
     const { market: m, client: c } = caseScene(k);
     const pbVer = G.latest(db, 'pb', me.id);
@@ -219,7 +260,7 @@ export function registerV2(ctx) {
     });
   });
 
-  route('POST', '/api/v2/drafts/:caseId', ({ me, params, body }) => {
+  route('POST', '/api/v3/drafts/:caseId', ({ me, params, body }) => {
     const k = caseOf(decodeURIComponent(params[0]));
     if (isDone(me.id, k.id)) return { drafting: false, done: true };
     const data = body.data;
@@ -247,7 +288,7 @@ export function registerV2(ctx) {
     });
   };
 
-  route('POST', '/api/v2/sessions/:id/submit', async ({ me, params, body }) => {
+  route('POST', '/api/v3/sessions/:id/submit', async ({ me, params, body }) => {
     const s = getSession(Number(params[0]), me);
     if (s.status !== 'open') throw new HttpError(400, '이미 제출한 평가입니다');
     if (s.pb_id !== me.id) throw new HttpError(403, '본인 평가만 제출할 수 있습니다');
@@ -269,7 +310,7 @@ export function registerV2(ctx) {
       thresholdViews[t.id] = { dir, value };
     }
     const scores = {};
-    for (const item of V2_SCORE_ITEMS) {
+    for (const item of V3_SCORE_ITEMS) {
       const v = Number(body.scores?.[item.id]);
       if (!Number.isInteger(v) || v < 1 || v > 5) throw new HttpError(400, `${item.label} 별점을 선택해 주세요`);
       scores[item.id] = v;
@@ -292,53 +333,153 @@ export function registerV2(ctx) {
     const v2 = { version: 2, priority: body.priority, scores, proposalAnswered, form };
     const baselineMeta = { mode: baseline.mode, timing: baseline.timing, detector: k.detector || null };
     const ts = now();
+    const initialSnap = { priority: body.priority, triggerView: body.triggerView, preferredAction, execution, timing, scores, comment, thresholdViews };
     db.exec('BEGIN');
     try {
-      const r = db.prepare(`INSERT INTO feedback (session_id, pb_id, market_id, client_id, case_id, company_version, baseline_action, final_action, preferred_action, scores, activity_delta, boldness_delta, removed, added, comment, principle, market_view, trigger_view, threshold_views, components, conflict_choice, execution, timing, baseline_meta, priority, v2, created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(s.id, s.pb_id, s.market_id, s.client_id, k.id, s.company_version, baseline.action, final.action, preferredAction, JSON.stringify(scores), ad, bd, JSON.stringify(removed), '[]', comment,
-        String(body.principle || '').trim().slice(0, 500), JSON.stringify({ stance: 0, up: [], down: [], reason: '' }), body.triggerView, JSON.stringify(thresholdViews), JSON.stringify(componentsView), '{}', execution, timing, JSON.stringify(baselineMeta), body.priority, JSON.stringify(v2), ts);
+      const r = db.prepare(`INSERT INTO feedback (session_id, pb_id, market_id, client_id, case_id, company_version, baseline_action, final_action, preferred_action, scores, activity_delta, boldness_delta, removed, added, comment, principle, market_view, trigger_view, threshold_views, components, conflict_choice, execution, timing, baseline_meta, priority, v2, initial_action, initial_snapshot, revision_count, created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)`).run(s.id, s.pb_id, s.market_id, s.client_id, k.id, s.company_version, baseline.action, final.action, preferredAction, JSON.stringify(scores), ad, bd, JSON.stringify(removed), '[]', comment,
+        String(body.principle || '').trim().slice(0, 500), JSON.stringify({ stance: 0, up: [], down: [], reason: '' }), body.triggerView, JSON.stringify(thresholdViews), JSON.stringify(componentsView), '{}', execution, timing, JSON.stringify(baselineMeta), body.priority, JSON.stringify(v2), preferredAction, JSON.stringify(initialSnap), ts);
+      const fbId = Number(r.lastInsertRowid);
+      db.prepare(`INSERT INTO feedback_revisions (feedback_id, pb_id, case_id, rev_no, kind, company_version, preferred_action, scores, comment, reason, payload, created_at)
+        VALUES (?,?,?,1,'initial',?,?,?,?,?,?,?)`).run(fbId, me.id, k.id, s.company_version, preferredAction, JSON.stringify(scores), comment, '최초 블라인드 제출', JSON.stringify(initialSnap), ts);
       const insertRule = db.prepare('INSERT INTO market_rules (indicator, threshold, direction, product, action, reason, text, status, author_id, agenda_id, feedback_id, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)');
-      for (const rule of rules) insertRule.run(rule.indicator, rule.threshold, rule.direction, rule.product, rule.action, rule.reason, rule.text, '후보', me.id, k.id, r.lastInsertRowid, ts);
+      for (const rule of rules) insertRule.run(rule.indicator, rule.threshold, rule.direction, rule.product, rule.action, rule.reason, rule.text, '후보', me.id, k.id, fbId, ts);
       db.prepare(`UPDATE sessions SET status='submitted', submitted_at=? WHERE id=?`).run(ts, s.id);
       db.prepare('DELETE FROM drafts WHERE pb_id=? AND case_id=?').run(me.id, k.id);
       db.exec('COMMIT');
       let autoLearned = [];
       if (llmEnabled()) {
         const { market: m, client: c } = caseScene(k);
-        const fbSaved = allFeedback(db, 'WHERE f.id=?', Number(r.lastInsertRowid))[0];
+        const fbSaved = allFeedback(db, 'WHERE f.id=?', fbId)[0];
         const msgs = db.prepare(`SELECT role, text FROM messages WHERE session_id=? AND role!='system' ORDER BY id`).all(s.id);
         const learned = await learnFromPbFeedback({
           db, pbId: me.id, pbName: me.name, kase: k, market: m, client: c,
-          baseline, finalProposal: final, feedback: fbSaved, messages: msgs, products, trigger: 'submit',
+          baseline, finalProposal: final, feedback: fbSaved, messages: msgs, products: products(), trigger: 'submit',
         });
         autoLearned = learned.learned || [];
       }
-      return term({ ok: true, status: 'done', feedbackId: Number(r.lastInsertRowid), rules: rules.length, autoLearned });
+      return term({ ok: true, status: 'done', feedbackId: fbId, rules: rules.length, autoLearned });
     } catch (e) {
       db.exec('ROLLBACK');
       throw e;
     }
   });
 
+  // 이력 보존형 평가 수정(개정): 최초 블라인드 원본(initial_action/initial_snapshot)은 보존하고 개정 이력을 누적한다.
+  route('POST', '/api/v3/sessions/:id/amend', ({ me, params, body }) => {
+    const s = getSession(Number(params[0]), me);
+    if (s.pb_id !== me.id) throw new HttpError(403, '본인 평가만 수정할 수 있습니다');
+    if (s.status !== 'submitted') throw new HttpError(400, '먼저 평가를 제출해 주세요');
+    const fb = db.prepare('SELECT * FROM feedback WHERE session_id=?').get(s.id);
+    if (!fb) throw new HttpError(404, '제출된 평가 기록을 찾을 수 없습니다');
+    const amendReason = String(body.amendReason || '').trim().slice(0, 300);
+    if (!amendReason) throw new HttpError(400, '평가를 수정하는 사유를 입력해 주세요');
+
+    const k = caseOf(s.case_id);
+    const baseline = normalize(parse(s.baseline), k);
+    const final = normalize(parse(s.current), k);
+    if (!PRIORITIES.includes(body.priority)) throw new HttpError(400, '안건 우선순위를 골라 주세요');
+    if (!TRIGGER_VIEWS[body.triggerView]) throw new HttpError(400, '알림 시점이 적절했는지 골라 주세요');
+    const thresholdViews = {};
+    for (const t of baseline.situation?.thresholds || []) {
+      const v = body.thresholdViews?.[t.id];
+      if (!v || v.dir == null) throw new HttpError(400, `${t.id} ${t.label} 수치가 적절한지 골라 주세요`);
+      const dir = Math.sign(Number(v.dir) || 0);
+      let value = null;
+      if (dir) {
+        value = Number(String(v.value ?? '').replace(/[,\s]/g, ''));
+        if (String(v.value ?? '').trim() === '' || !Number.isFinite(value)) throw new HttpError(400, `${t.label} 제안값을 숫자로 적어 주세요`);
+      }
+      thresholdViews[t.id] = { dir, value };
+    }
+    const scores = {};
+    for (const item of V3_SCORE_ITEMS) {
+      const v = Number(body.scores?.[item.id]);
+      if (!Number.isInteger(v) || v < 1 || v > 5) throw new HttpError(400, `${item.label} 별점을 선택해 주세요`);
+      scores[item.id] = v;
+    }
+    const comment = String(body.comment || '').trim().slice(0, 2000);
+    if (!comment) throw new HttpError(400, '평가 근거를 적어 주세요');
+    const preferredAction = ACTIONS[body.preferredAction] ? body.preferredAction : baseline.action;
+    const execution = EXECUTION_MODES[body.execution] ? body.execution : baseline.mode || 'confirm';
+    const timing = TIMINGS[body.timing] ? body.timing : baseline.timing || 'week';
+    const ad = Math.max(-2, Math.min(2, Math.trunc(Number(body.activityDelta) || 0)));
+    const bd = Math.max(-2, Math.min(2, Math.trunc(Number(body.boldnessDelta) || 0)));
+    const known = new Map([...baseline.components, ...final.components].map((x) => [x.id, x]));
+    const rejectedIds = [...new Set(Array.isArray(body.rejected) ? body.rejected : [])].filter((id) => known.has(id));
+    const componentsView = { rejected: rejectedIds.map((id) => known.get(id)), missing: String(body.missing || '').trim().slice(0, 500) };
+    const removed = rejectedIds.filter((id) => id.startsWith('item:')).map((id) => id.slice(5));
+    const form = body.form && typeof body.form === 'object' && JSON.stringify(body.form).length < 60000 ? body.form : null;
+    const proposalAnswered = { action: !!ACTIONS[body.preferredAction], execution: !!EXECUTION_MODES[body.execution], timing: !!TIMINGS[body.timing] };
+    const v2 = { version: 2, priority: body.priority, scores, proposalAnswered, form };
+    const snap = { priority: body.priority, triggerView: body.triggerView, preferredAction, execution, timing, scores, comment, thresholdViews };
+    const ts = now();
+
+    db.exec('BEGIN');
+    try {
+      // 기존 데이터에 최초 원본이 비어있다면 백필
+      const nextRevCount = (fb.revision_count || 0) + 1;
+      const initialAction = fb.initial_action || fb.preferred_action;
+      const initialSnapshot = fb.initial_snapshot && fb.initial_snapshot !== '{}' ? fb.initial_snapshot : JSON.stringify({ preferredAction: fb.preferred_action, scores: parse(fb.scores, {}), comment: fb.comment, priority: fb.priority });
+      if (!db.prepare('SELECT 1 FROM feedback_revisions WHERE feedback_id=? AND rev_no=1').get(fb.id)) {
+        db.prepare(`INSERT INTO feedback_revisions (feedback_id, pb_id, case_id, rev_no, kind, company_version, preferred_action, scores, comment, reason, payload, created_at)
+          VALUES (?,?,?,1,'initial',?,?,?,?,?,?,?)`).run(fb.id, fb.pb_id, fb.case_id, fb.company_version, initialAction, fb.scores, fb.comment, '최초 블라인드 제출', initialSnapshot, fb.created_at);
+      }
+      db.prepare(`INSERT INTO feedback_revisions (feedback_id, pb_id, case_id, rev_no, kind, company_version, preferred_action, scores, comment, reason, payload, created_at)
+        VALUES (?,?,?,?,'amend',?,?,?,?,?,?,?)`).run(fb.id, me.id, k.id, nextRevCount + 1, fb.company_version, preferredAction, JSON.stringify(scores), comment, amendReason, JSON.stringify(snap), ts);
+      db.prepare(`UPDATE feedback SET preferred_action=?, scores=?, activity_delta=?, boldness_delta=?, removed=?, comment=?, principle=?, trigger_view=?, threshold_views=?, components=?, execution=?, timing=?, priority=?, v2=?, initial_action=?, initial_snapshot=?, revision_count=?, updated_at=? WHERE id=?`)
+        .run(preferredAction, JSON.stringify(scores), ad, bd, JSON.stringify(removed), comment, String(body.principle || '').trim().slice(0, 500), body.triggerView, JSON.stringify(thresholdViews), JSON.stringify(componentsView), execution, timing, body.priority, JSON.stringify(v2), initialAction, initialSnapshot, nextRevCount, ts, fb.id);
+      db.exec('COMMIT');
+      return term({ ok: true, feedbackId: fb.id, revisionCount: nextRevCount, initialAction, latestAction: preferredAction });
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  });
+
+  const computeDiff = (before, after) => {
+    const out = [];
+    if (before.action !== after.action) out.push({ field: '제안 형태', before: ACTIONS[before.action] || before.action, after: ACTIONS[after.action] || after.action });
+    if (before.timing !== after.timing) out.push({ field: '연락 시점', before: TIMINGS[before.timing] || before.timing, after: TIMINGS[after.timing] || after.timing });
+    if (before.mode !== after.mode) out.push({ field: '처리 방식', before: EXECUTION_MODES[before.mode] || before.mode, after: EXECUTION_MODES[after.mode] || after.mode });
+    const listDiff = (label, a = [], b = [], key = (x) => x.text || x.name) => {
+      const sa = new Set(a.map(key));
+      const sb = new Set(b.map(key));
+      for (const x of sb) if (!sa.has(x)) out.push({ field: `${label} 추가`, before: '', after: x });
+      for (const x of sa) if (!sb.has(x)) out.push({ field: `${label} 제거`, before: x, after: '' });
+    };
+    listDiff('상품', before.items, after.items, (x) => x.name);
+    listDiff('질문', before.questions, after.questions);
+    listDiff('할 일', before.todos, after.todos);
+    listDiff('보류', before.holds, after.holds);
+    listDiff('포인트', before.points, after.points);
+    return out;
+  };
+
   // 평가를 제출한 뒤에만 AI와 대화하며 제안서를 고친다. 고친 제안은 세션의 최종안(정답 데이터)으로 남는다.
-  route('POST', '/api/v2/sessions/:id/revise', async ({ me, params, body }) => {
+  route('POST', '/api/v3/sessions/:id/revise', async ({ me, params, body }) => {
     const s = getSession(Number(params[0]), me);
     if (s.pb_id !== me.id) throw new HttpError(403, '본인 평가만 고칠 수 있습니다');
     if (s.status !== 'submitted') throw new HttpError(400, '평가를 제출한 뒤 제안서를 고칠 수 있어요');
     const text = String(body.text || '').trim().slice(0, 2000);
     if (!text) throw new HttpError(400, '내용을 입력해 주세요');
+    const k = caseOf(s.case_id);
+    const before = normalize(parse(s.current), k);
     const r = await chatTurn(s, text);
-    db.prepare('UPDATE feedback SET final_action=? WHERE session_id=?').run(r.proposal.action, s.id);
+    const after = normalize(r.proposal, k);
+    const diff = computeDiff(before, after);
+    db.prepare('UPDATE feedback SET final_action=? WHERE session_id=?').run(after.action, s.id);
     const revisions = db.prepare(`SELECT meta FROM messages WHERE session_id=? AND role='ai'`).all(s.id).filter((m) => parse(m.meta, {}).revised).length;
-    return term({ reply: r.reply, revised: r.revised, proposal: normalize(r.proposal, caseOf(s.case_id)), revision: revisions + 1, autoLearned: r.autoLearned || [], blocked: r.blocked || [] });
+    return term({ reply: r.reply, revised: r.revised, proposal: after, diff, revision: revisions + 1, autoLearned: r.autoLearned || [], blocked: r.blocked || [] });
   });
 
   // ---------- 화면 3: PB 의견 비교 ----------
-  route('GET', '/api/v2/compare', ({ me }) => {
+  route('GET', '/api/v3/compare', ({ me }) => {
     const fb = allFeedback(db).filter((f) => !isArchived(f.caseId));
     const groups = {};
     for (const f of fb) (groups[f.caseId] ||= []).push(f);
-    const rows = caseData.filter((k) => groups[k.id]).map((k) => {
+    const activeCases = caseData();
+    const rows = activeCases.filter((k) => groups[k.id]).map((k) => {
       const list = latestPerPb(groups[k.id]);
       const sum = summarizeScenario(list);
       const open = canSeeAnswers(me, k.id);
@@ -350,108 +491,45 @@ export function registerV2(ctx) {
     });
     rows.sort((a, b) => Number(b.open) - Number(a.open) || b.pbs - a.pbs);
     return term({
-      summary: { withResponses: rows.length, total: caseData.length, feedback: fb.length, pbs: new Set(fb.map((f) => f.pbId)).size, split: rows.filter((r) => r.split).length },
+      summary: { withResponses: rows.length, total: activeCases.length, feedback: fb.length, pbs: new Set(fb.map((f) => f.pbId)).size, split: rows.filter((r) => r.split).length },
       rows: rows.map(({ split, ...r }) => r),
-      noResponse: caseData.length - rows.length,
+      noResponse: activeCases.length - rows.length,
     });
   });
 
-  route('GET', '/api/v2/compare/:id/extras', ({ me, params }) => {
+  route('GET', '/api/v3/compare/:id/extras', ({ me, params }) => {
     const k = caseOf(decodeURIComponent(params[0]));
     if (!canSeeAnswers(me, k.id)) throw new HttpError(403, '이 안건을 먼저 평가하면 다른 PB의 의견을 볼 수 있습니다');
-    const rules = db.prepare(`SELECT r.*, p.name AS author_name FROM market_rules r JOIN pbs p ON p.id=r.author_id WHERE r.agenda_id=? ORDER BY r.id`).all(k.id).map(ruleRow);
-    const v2 = db.prepare(`SELECT f.id, f.priority, f.v2 FROM feedback f WHERE f.case_id=?`).all(k.id).map((r) => ({ id: r.id, priority: r.priority, ...parse(r.v2, {}), form: undefined }));
+    const masked = discussions?.shouldMask ? discussions.shouldMask(me, k.id) : false;
+    const rules = db.prepare(`SELECT r.*, p.name AS author_name FROM market_rules r JOIN pbs p ON p.id=r.author_id WHERE r.agenda_id=? ORDER BY r.id`).all(k.id).map((r) => {
+      const rr = ruleRow(r);
+      if (masked && r.author_id !== me.id) rr.authorName = '익명 PB';
+      return rr;
+    });
+    const v2 = db.prepare(`SELECT f.id, f.priority, f.v2, f.initial_action, f.revision_count FROM feedback f WHERE f.case_id=?`).all(k.id).map((r) => ({ id: r.id, priority: r.priority, initialAction: r.initial_action || null, revisionCount: r.revision_count || 0, ...parse(r.v2, {}), form: undefined }));
     return term({ priority: priorityVotes(k.id), rules, feedback: v2 });
   });
 
   // 안건별 우선순위 집계. 이 집계로 안건 순서를 정하는 화면은 다음 단계에서 만든다.
-  route('GET', '/api/v2/priority', ({ me }) => {
-    if (!me.is_admin) throw new HttpError(403, '관리자만 볼 수 있습니다');
-    return caseData.map((k) => ({ id: k.id, title: k.title, votes: priorityVotes(k.id) })).filter((x) => x.votes.상 + x.votes.중 + x.votes.하 > 0);
+  route('GET', '/api/v3/priority', ({ me }) => {
+    if (!isPolicyManager(me)) throw new HttpError(403, '정책관리자 이상만 볼 수 있습니다');
+    return caseData().map((k) => ({ id: k.id, title: k.title, votes: priorityVotes(k.id) })).filter((x) => x.votes.상 + x.votes.중 + x.votes.하 > 0);
   });
 
-  route('GET', '/api/v2/priority/:id', ({ me, params }) => {
+  route('GET', '/api/v3/priority/:id', ({ me, params }) => {
     const k = caseOf(decodeURIComponent(params[0]));
     if (!canSeeAnswers(me, k.id)) throw new HttpError(403, '이 안건을 먼저 평가하면 볼 수 있습니다');
     return { id: k.id, votes: priorityVotes(k.id) };
   });
 
-  // 시황별 상품 체크 규칙. 관리자는 전체를, PB는 자기가 만든 규칙을 본다. 공용 규칙 승인은 다음 단계.
-  route('GET', '/api/v2/market-rules', ({ me }) => {
-    const rows = db.prepare(`SELECT r.*, p.name AS author_name FROM market_rules r JOIN pbs p ON p.id=r.author_id ${me.is_admin ? '' : 'WHERE r.author_id=?'} ORDER BY r.id DESC`).all(...(me.is_admin ? [] : [me.id]));
+  // 시황별 상품 체크 규칙. 정책관리자 이상은 전체를, PB는 자기가 만든 규칙을 본다.
+  route('GET', '/api/v3/market-rules', ({ me }) => {
+    const canAll = isPolicyManager(me);
+    const rows = db.prepare(`SELECT r.*, p.name AS author_name FROM market_rules r JOIN pbs p ON p.id=r.author_id ${canAll ? '' : 'WHERE r.author_id=?'} ORDER BY r.id DESC`).all(...(canAll ? [] : [me.id]));
     return rows.map(ruleRow);
-  });
-
-  // 관리자 · 제안 개선 관리: 피드백 수집 → AI 개선안 → 관리자 검토 → 제안 반영의 흐름을 한 번에 본다.
-  route('GET', '/api/v2/admin/pipeline', ({ me }) => {
-    if (!me.is_admin) throw new HttpError(403, '관리자만 볼 수 있습니다');
-    const titleOf = (id) => {
-      try {
-        return caseOf(id).title;
-      } catch {
-        return id;
-      }
-    };
-    const fb = allFeedback(db);
-    const cands = listCandidates(db);
-    const runs = recentAgentRuns(db, { kind: 'company_reflect', limit: 10 });
-    const lastAnalysisAt = [runs[0]?.createdAt, ...cands.map((c) => c.createdAt)].filter(Boolean).sort().at(-1) || null;
-
-    // 후보가 어떤 피드백에서 나왔는지 잇는다. 근거에 피드백 id가 없으면 같은 안건의 피드백으로 잇는다.
-    const linkIds = (c) => {
-      const ids = new Set(c.evidence?.feedbackIds || []);
-      if (!ids.size && c.evidence?.scenario) for (const f of fb) if (f.caseId === c.evidence.scenario) ids.add(f.id);
-      return [...ids];
-    };
-    const usedBy = new Map();
-    const candRows = cands.map((c) => {
-      const ids = linkIds(c);
-      for (const id of ids) {
-        if (!usedBy.has(id)) usedBy.set(id, []);
-        usedBy.get(id).push({ id: c.id, status: c.status });
-      }
-      return { ...c, feedbackIds: ids };
-    });
-
-    const avgScore = (s) => {
-      const v = Object.values(s || {}).filter((x) => Number.isFinite(x));
-      return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null;
-    };
-    const feedback = fb.slice().reverse().map((f) => ({
-      id: f.id, caseId: f.caseId, title: titleOf(f.caseId), pbName: f.pbName, createdAt: f.createdAt, companyVersion: f.companyVersion,
-      accepted: f.preferredAction === f.baselineAction, preferred: ACTIONS[f.preferredAction] || f.preferredAction, baseline: ACTIONS[f.baselineAction] || f.baselineAction,
-      score: avgScore(f.scores), comment: f.comment, candidates: usedBy.get(f.id) || [],
-      isNew: !lastAnalysisAt || f.createdAt > lastAnalysisAt,
-    }));
-
-    const metrics = computeMetrics(db);
-    const byVer = new Map(metrics.versions.map((v) => [v.version, v]));
-    const hist = G.history(db, 'company');
-    const versions = hist.map((v) => ({
-      version: v.version, note: v.note, author: v.author, createdAt: v.createdAt, itemCount: v.items.length,
-      changes: v.changes.map((ch) => ({ op: ch.op, id: ch.id, text: ch.text || ch.before || '' })),
-      candidates: candRows.filter((c) => c.appliedVersion === v.version && c.layer === 'company').map((c) => c.id),
-      metrics: byVer.get(v.version) || null,
-    }));
-
-    const count = (st, layer) => candRows.filter((c) => c.status === st && (!layer || c.layer === layer)).length;
-    const company = candRows.filter((c) => c.layer === 'company');
-    return term({
-      llm: llmEnabled(),
-      lastAnalysisAt,
-      stages: {
-        feedback: { total: fb.length, fresh: feedback.filter((f) => f.isNew).length, pbs: new Set(fb.map((f) => f.pbId)).size, cases: new Set(fb.map((f) => f.caseId)).size },
-        ai: { pending: count('pending', 'company'), pbPending: count('pending', 'pb'), total: company.length },
-        review: { approved: count('approved', 'company'), rejected: count('rejected', 'company'), reverted: count('reverted', 'company') },
-        applied: { current: hist[0]?.version || null, versions: hist.length, acceptance: metrics.versions.map((v) => ({ version: v.version, rate: v.acceptanceRate, n: v.feedbackCount })) },
-      },
-      feedback,
-      candidates: candRows,
-      versions,
-      runs,
-      memories: metrics.memories,
-    });
   });
 
   return { caseScene };
 }
+
+export { registerV3 as registerV2, migrateV3 as migrateV2 };
