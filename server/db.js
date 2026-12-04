@@ -137,6 +137,43 @@ export function openDb(file) {
   addCol('feedback', 'baseline_meta', `TEXT NOT NULL DEFAULT '{}'`);
   // 승인한 후보가 만든 항목을 이어 두어야 복원 때 후보 상태를 맞출 수 있다.
   if (!db.prepare('PRAGMA table_info(candidates)').all().some((c) => c.name === 'item_id')) db.exec('ALTER TABLE candidates ADD COLUMN item_id TEXT');
+  addCol('candidates', 'impact', `TEXT NOT NULL DEFAULT '{}'`);
+  addCol('candidates', 'source', `TEXT NOT NULL DEFAULT 'stat'`);
+  // 자기개선 에이전트: 교정 사례 메모리, 실행 로그, PB 자동 반영 철회 기억
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS agent_memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      layer TEXT NOT NULL,
+      pb_id INTEGER,
+      item_id TEXT,
+      fingerprint TEXT NOT NULL UNIQUE,
+      scope TEXT NOT NULL DEFAULT '{}',
+      lesson TEXT NOT NULL,
+      patch TEXT,
+      example TEXT NOT NULL DEFAULT '{}',
+      source_feedback_ids TEXT NOT NULL DEFAULT '[]',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_memories_active ON agent_memories(layer, pb_id, active);
+    CREATE TABLE IF NOT EXISTS agent_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      pb_id INTEGER,
+      session_id INTEGER,
+      status TEXT NOT NULL,
+      summary TEXT NOT NULL DEFAULT '',
+      payload TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS suppressed_lessons (
+      pb_id INTEGER NOT NULL REFERENCES pbs(id),
+      fingerprint TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (pb_id, fingerprint)
+    );
+  `);
   return db;
 }
 

@@ -579,13 +579,17 @@ export function reviewSummary({ feedback, markets, clients, thresholds = THRESHO
 
 // 이미 결정한 후보는 다시 올리지 않는다.
 export function saveCandidates(db, cands) {
-  const ins = db.prepare(`INSERT OR IGNORE INTO candidates (layer, pb_id, fingerprint, category, text, rule, evidence, created_at) VALUES (?,?,?,?,?,?,?,?)`);
-  const upd = db.prepare(`UPDATE candidates SET text=?, evidence=? WHERE fingerprint=? AND status='pending'`);
+  const ins = db.prepare(`INSERT OR IGNORE INTO candidates (layer, pb_id, fingerprint, category, text, rule, evidence, impact, source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)`);
+  const upd = db.prepare(`UPDATE candidates SET text=?, rule=?, evidence=?, impact=?, source=? WHERE fingerprint=? AND status='pending'`);
   let added = 0;
   for (const c of cands) {
-    const r = ins.run(c.layer, c.pbId ?? null, c.fingerprint, c.category, c.text, c.rule ? JSON.stringify(c.rule) : null, JSON.stringify(c.evidence), now());
+    const ruleJson = c.rule ? JSON.stringify(c.rule) : null;
+    const evJson = JSON.stringify(c.evidence || {});
+    const impJson = JSON.stringify(c.impact || {});
+    const src = c.source || 'stat';
+    const r = ins.run(c.layer, c.pbId ?? null, c.fingerprint, c.category, c.text, ruleJson, evJson, impJson, src, now());
     if (r.changes) added += 1;
-    else upd.run(c.text, JSON.stringify(c.evidence), c.fingerprint);
+    else upd.run(c.text, ruleJson, evJson, impJson, src, c.fingerprint);
   }
   return added;
 }
@@ -598,6 +602,6 @@ export function listCandidates(db, { status, layer, pbId } = {}) {
   if (pbId != null) { conds.push('pb_id=?'); args.push(pbId); }
   const sql = `SELECT c.*, p.name AS pb_name FROM candidates c LEFT JOIN pbs p ON p.id=c.pb_id ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''} ORDER BY c.id DESC`;
   return db.prepare(sql).all(...args).map((r) => ({
-    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
+    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
   }));
 }

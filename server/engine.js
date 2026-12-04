@@ -690,21 +690,23 @@ export function interpretFeedback(text, products) {
 }
 
 export function mergeOverrides(cur, interp) {
-  const removed = new Set([...(cur.removed || []), ...interp.removed]);
-  for (const id of interp.added) removed.delete(id);
-  const added = new Set([...(cur.added || []), ...interp.added]);
-  for (const id of interp.removed) added.delete(id);
+  const removed = new Set([...(cur.removed || []), ...(interp.removed || [])]);
+  for (const id of interp.added || []) removed.delete(id);
+  const added = new Set([...(cur.added || []), ...(interp.added || [])]);
+  for (const id of interp.removed || []) added.delete(id);
+  const patches = [...(cur.patches || []), ...(interp.patches || [])].slice(-24);
   return {
-    activityDelta: clamp((cur.activityDelta || 0) + interp.activityDelta, -40, 40),
-    boldnessDelta: clamp((cur.boldnessDelta || 0) + interp.boldnessDelta, -40, 40),
+    activityDelta: clamp((cur.activityDelta || 0) + (interp.activityDelta || 0), -40, 40),
+    boldnessDelta: clamp((cur.boldnessDelta || 0) + (interp.boldnessDelta || 0), -40, 40),
     forceAction: interp.forceAction || cur.forceAction || null,
     removed: [...removed],
     added: [...added],
+    ...(patches.length ? { patches } : {}),
   };
 }
 
 export function changed(interp) {
-  return !!(interp.activityDelta || interp.boldnessDelta || interp.forceAction || interp.removed.length || interp.added.length);
+  return !!(interp.activityDelta || interp.boldnessDelta || interp.forceAction || interp.removed?.length || interp.added?.length || interp.patches?.length);
 }
 
 export function composeReply(interp, before, after, products, ctx = {}) {

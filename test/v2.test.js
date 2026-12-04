@@ -149,3 +149,38 @@ test('V2: 정적 화면은 /v2/에서 열리고 기존 화면도 그대로 남�
   assert.equal(term('수습 PB 새봄의 판단'), 'AI PB의 판단');
   t.close();
 });
+
+test('V2 관리자: 제안 개선 관리는 피드백 → 개선안 → 승인 → 반영 흐름을 보여 준다', async () => {
+  const t = await setup();
+  const pb = await t.login('이나연');
+  assert.equal((await t.raw(pb, '/api/v2/admin/pipeline')).status, 403);
+  const admin = await t.login('관리자', 'code');
+  const empty = await t.call(admin, '/api/v2/admin/pipeline');
+  assert.equal(empty.stages.feedback.total, 0);
+  assert.equal(empty.lastAnalysisAt, null);
+  for (const name of ['A', 'B', 'C']) {
+    const tok = await t.login(name);
+    const rv = await t.call(tok, '/api/v2/review', { caseId: 'A01-1' });
+    await t.call(tok, `/api/v2/sessions/${rv.session.id}/submit`, { ...SUBMIT, thresholdViews: allAppropriate(rv), preferredAction: 'no_action', comment: '정보가 부족하면 제안보다 추가 확인을 먼저 해야 합니다' });
+  }
+  const before = await t.call(admin, '/api/v2/admin/pipeline');
+  assert.equal(before.stages.feedback.total, 3);
+  assert.equal(before.stages.feedback.fresh, 3);
+  assert.equal(before.feedback[0].accepted, false);
+  await t.call(admin, '/api/analysis/run', {});
+  const after = await t.call(admin, '/api/v2/admin/pipeline');
+  assert.ok(after.lastAnalysisAt);
+  assert.equal(after.stages.feedback.fresh, 0);
+  const cand = after.candidates.find((c) => c.layer === 'company' && c.status === 'pending' && c.feedbackIds.length);
+  assert.ok(cand, '피드백과 연결된 회사정책 개선안이 있어야 한다');
+  assert.ok(after.feedback.some((f) => f.candidates.some((c) => c.id === cand.id)));
+  assert.equal(after.stages.ai.pending, after.candidates.filter((c) => c.layer === 'company' && c.status === 'pending').length);
+  const r = await t.call(admin, `/api/candidates/${cand.id}/decide`, { decision: 'approve', text: `${cand.text} (관리자 수정)` });
+  const done = await t.call(admin, '/api/v2/admin/pipeline');
+  assert.equal(done.stages.review.approved, 1);
+  assert.equal(done.stages.applied.current, r.version);
+  assert.deepEqual(done.versions[0].candidates, [cand.id]);
+  assert.ok(done.candidates.find((c) => c.id === cand.id).text.endsWith('(관리자 수정)'));
+  assert.ok(!JSON.stringify(done).includes('새봄'));
+  t.close();
+});

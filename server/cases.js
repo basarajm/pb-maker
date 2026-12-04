@@ -4,6 +4,7 @@ import {
   ACTIONS, enrichHoldings, pickProducts, notEls, reasonFor, toItem, buildRisks, blockedReason,
   ruleOf, ruleMatches, specificity, adjustedMarket, money, pct, round5, clamp, parseAmount,
 } from './engine.js';
+import { applyProposalPatches, applyMarketRules } from './agent/patch.js';
 
 export const CATEGORIES = {
   A: '유휴·만기 자금 운용', B: '목적자금·유동성 관리', C: '포트폴리오·리스크 점검', D: '상품 이벤트 모니터링',
@@ -1112,6 +1113,28 @@ export function buildCaseProposal({ kase, market: rawMarket = null, client = nul
     r.mode = execRule.rule.mode;
     cite(execRule);
   }
+
+  // 승인된 시황별 상품 체크 규칙(marketRule) 및 구조화 패치 규칙(proposalPatch) 적용
+  applyMarketRules(r, rules, { market, kase, cite });
+  const patchBlocked = [];
+  const patchRules = rules.filter((x) => x.rule?.type === 'proposalPatch' && ruleMatches(x.rule.when, scenario));
+  for (const pr of patchRules) {
+    const res = applyProposalPatches(r, pr.rule.ops || [], { client, rules, products, scenario, layer: pr.layer || 'company', kase });
+    if (res.actionOverride && ACTIONS[res.actionOverride]) {
+      type = res.actionOverride;
+      adapt(type, r, k);
+    }
+    if (res.applied.length) cite(pr);
+    patchBlocked.push(...res.blocked);
+  }
+  if (overrides.patches?.length) {
+    const res = applyProposalPatches(r, overrides.patches, { client, rules, products, scenario, layer: 'pb', kase });
+    if (res.actionOverride && ACTIONS[res.actionOverride]) {
+      type = res.actionOverride;
+      adapt(type, r, k);
+    }
+    patchBlocked.push(...res.blocked);
+  }
   if (type === 'no_action') r.timing = 'none';
 
   for (const t of r.cites) cite(ruleOf(rules, t));
@@ -1156,6 +1179,7 @@ export function buildCaseProposal({ kase, market: rawMarket = null, client = nul
     citations: cited,
     traits: finalTraits,
     notes,
+    ...(patchBlocked.length ? { blockedPatches: patchBlocked } : {}),
     source: 'rule',
   };
   proposal.components = components(proposal);

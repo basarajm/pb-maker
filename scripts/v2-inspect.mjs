@@ -187,11 +187,11 @@ await step(['C-01', 'C-02', 'C-03', 'C-04', 'C-05'], async () => {
   const r = await ev(`await document.fonts.ready; const logo=q('.logo'); const ls=cs(logo); const links=qa('.gnb nav a'); const b=cs(document.body);
     return {logo:{t:logo.textContent.trim(), f:ls.fontFamily, s:ls.fontSize, c:ls.color, h:logo.getAttribute('href'), loaded:document.fonts.check('24px "Bithumb Gothic"')},
       menu:links.map(a=>a.textContent.replace(' (관리자 전용)','').trim()), menuStyle:links.slice(0,4).map(a=>cs(a).color+'/'+cs(a).fontWeight), menuCur:links.map(a=>cs(a).color),
-      data:{svg:!!links[4]?.querySelector('svg'), c:cs(links[4]).color},
+      data:{svg:links.slice(4).every(a=>a.querySelector('svg')), c:cs(links[5]).color},
       who:txt('.gnb .who b'), logout:{t:txt('.gnb .who button'), r:cs('.gnb .who button').borderRadius},
       body:{f:b.fontFamily, n:b.fontVariantNumeric, bg:b.backgroundColor, pre:document.fonts.check('16px Pretendard')}};`);
   check('C-01', r.logo.t === 'PB maker' && r.logo.f.includes('Bithumb Gothic') && r.logo.s === '24px' && r.logo.c === 'rgb(7, 187, 112)' && r.logo.h === '#/board' && r.logo.loaded, JSON.stringify(r.logo));
-  check('C-02', JSON.stringify(r.menu) === JSON.stringify(['평가할 안건', 'PB 의견 비교', '제안 기준', '변경 이력', '데이터 관리']) && r.menuStyle.every((x) => x === 'rgb(58, 61, 78)/600'), `${r.menu.join(' · ')} / ${r.menuStyle[0]}`);
+  check('C-02', JSON.stringify(r.menu) === JSON.stringify(['평가할 안건', 'PB 의견 비교', '제안 기준', '변경 이력', '제안 개선 관리', '데이터 관리']) && r.menuStyle.every((x) => x === 'rgb(58, 61, 78)/600'), `${r.menu.join(' · ')} / ${r.menuStyle[0]}`);
   check('C-03', r.data.svg && r.data.c === 'rgb(107, 114, 128)', JSON.stringify(r.data));
   check('C-05', r.body.f.startsWith('Pretendard') && r.body.n === 'tabular-nums' && r.body.bg === 'rgb(251, 252, 254)' && r.body.pre, JSON.stringify(r.body));
   check('C-04', r.who === '이나연 PB' && r.logout.t === '로그아웃' && r.logout.r === '999px', `${r.who} / ${r.logout.t} ${r.logout.r}`);
@@ -461,6 +461,12 @@ await step('O-03', async () => {
   check('O-03', r.h1 === '데이터 관리' && r.t.includes('관리자 전용') && !errs.length && !v1.includes('fixShell()'), `V2 오류 ${errs.length}, V1 fixShell 호출 ${v1.includes('fixShell()')}`);
 });
 await audit('데이터 관리(일반)');
+await step('I-01', async () => {
+  const r = await ev(`await go('#/improve',1200); const links=qa('.gnb nav a').map(a=>a.textContent.trim()); return {h1:txt('h1'), t:document.getElementById('app').innerText, menu:links.some(t=>t.startsWith('제안 개선 관리')), lock:!!q('.gnb a[href="#/improve"] svg')};`);
+  const res = await fetch(`${BASE}/api/v2/admin/pipeline`, { headers: { authorization: `Bearer ${myToken}` } });
+  check('I-01', r.h1 === '제안 개선 관리' && r.t.includes('관리자 전용') && r.menu && r.lock && res.status === 403, `PB 화면: 관리자 전용 안내, API ${res.status}`);
+});
+await audit('제안 개선 관리(일반)');
 await step('O-05', async () => {
   const r = await ev(`await go('#/archive',1500); const a={h1:txt('h1'), cells:qa('.matrix a.cell').length}; await click(q('.matrix a.cell'),1500); a.h=location.hash; a.panel=!!q('#eval-panel'); return a;`);
   check('O-05', r.h1.startsWith('보관함') && r.cells === 40 && r.h.startsWith('#/review/m') && r.panel, `칸 ${r.cells}개 → ${decodeURIComponent(r.h)}`);
@@ -481,6 +487,42 @@ await step('O-04', async () => {
 });
 await ev(`await go('#/data',1300); return 1`);
 await audit('데이터 관리(관리자)');
+
+// 제안 개선 관리: 같은 의견을 낸 PB 3명을 더 만들어 AI 개선안이 생기게 한다.
+for (const name of ['개선검사PB1', '개선검사PB2', '개선검사PB3']) {
+  const tok = await login(name);
+  const rv = await call(tok, '/api/v2/review', { caseId: 'A01-1' });
+  const th = Object.fromEntries((rv.session.baseline.situation?.thresholds || []).map((x) => [x.id, { dir: 0 }]));
+  await call(tok, `/api/v2/sessions/${rv.session.id}/submit`, { priority: '상', triggerView: 'right', thresholdViews: th, scores: { client: 3, fit: 3, product: 3, risk: 3 }, comment: '정보가 부족하면 제안보다 추가 확인을 먼저 해야 합니다', preferredAction: 'no_action' });
+}
+await step(['I-02', 'I-03'], async () => {
+  const r = await ev(`await go('#/improve',1500); const a={run:txt('[data-act="imp-run"]'), last:txt('.imp-run .muted'), stages:qa('.flow .stage').map(b=>b.innerText.replace(/\\n+/g,' '))};
+    await click('[data-act="imp-run"]',2500); a.toast=txt('#toast'); a.tab=txt('[role=tab][aria-selected=true]'); a.after=txt('[data-act="imp-run"]'); a.last2=txt('.imp-run .muted');
+    await click('.flow .stage[data-tab="applied"]',400); a.stageTab=txt('[role=tab][aria-selected=true]'); a.pressed=q('.flow .stage[data-tab="applied"]').getAttribute('aria-pressed'); return a;`);
+  check('I-02', /새 피드백 \d+건/.test(r.run) && /개선안 \d+건 확인/.test(r.toast) && r.tab === '개선안 검토' && !/새 피드백/.test(r.after) && r.last2 !== r.last, `${r.run} → ${r.toast} / ${r.last2}`);
+  check('I-03', r.stages.length === 4 && /피드백 수집 \d+건/.test(r.stages[0]) && /건 대기/.test(r.stages[1]) && /승인 \d+/.test(r.stages[2]) && /v\d/.test(r.stages[3]) && r.stageTab === '반영 이력' && r.pressed === 'true', r.stages.join(' | '));
+});
+await audit('제안 개선 관리(반영 이력)');
+await step(['I-04', 'I-07'], async () => {
+  const r = await ev(`await go('#/improve',1300); await click('[role=tab][data-tab="feedback"]',400); const a={rows:qa('.imp-fb tbody tr').length, head:qa('.imp-fb th').map(t=>t.textContent)};
+    await click('[data-act="imp-fb"][data-f="diff"]',400); a.diff=qa('.imp-fb tbody tr').length; a.diffAll=qa('.imp-fb tbody tr').every(tr=>tr.innerText.includes('다름')); a.pressed=q('[data-act="imp-fb"][data-f="diff"]').getAttribute('aria-pressed');
+    await click('[data-act="imp-fb"][data-f="all"]',400); const b=q('[data-act="imp-goto"]'); a.badge=b?.textContent; const id=b?.dataset.id; await click(b,600);
+    a.tab=txt('[role=tab][aria-selected=true]'); a.flash=q('#imp-c-'+id)?.classList.contains('flash');
+    const ev=q('#imp-c-'+id+' [data-act="imp-ev"]'); if(ev){a.exp0=ev.getAttribute('aria-expanded'); await click(ev,400); a.exp1=q('#imp-c-'+id+' [data-act="imp-ev"]').getAttribute('aria-expanded'); a.evItems=qa('#imp-c-'+id+' .ev-list li').length;} return a;`);
+  check('I-04', r.rows > 0 && r.head.length === 7 && r.diff > 0 && r.diff <= r.rows && r.diffAll && r.pressed === 'true', `전체 ${r.rows}건, AI 제안과 다름 ${r.diff}건`);
+  check('I-07', !!r.badge && r.tab === '개선안 검토' && r.flash && r.exp0 === 'false' && r.exp1 === 'true' && r.evItems > 0, `${r.badge} → ${r.tab}, 근거 ${r.evItems}건 펼침`);
+});
+await audit('제안 개선 관리(개선안 검토)');
+await step(['I-05', 'I-06', 'I-08'], async () => {
+  const r = await ev(`await go('#/improve',1300); const cols=qa('.kb-col').map(c=>c.querySelector('.kb-head').innerText.replace(/\\n+/g,' ')); const first=q('.kb-col .imp-cand'); const a={cols, firstCompany:first?.innerText.includes('회사정책'), src:!!first?.querySelector('.badge.xs')};
+    const card=qa('.kb-col:first-child .imp-cand').find(c=>c.innerText.includes('회사정책')); const id=card.id.replace('imp-c-',''); const ta=q('#imp-text-'+id); ta.value=ta.value+' (검사 수정)';
+    await click(card.querySelector('[data-d="approve"]'),1500); a.toast=txt('#toast'); a.approved=q('.kb-col:nth-child(2)').innerText.includes('(검사 수정)');
+    const rej=qa('.kb-col:first-child .imp-cand')[0]; const rid=rej?.id; if(rej){await click(rej.querySelector('[data-d="reject"]'),1500); a.rejected=!!q('.kb-col:nth-child(3) #'+rid);}
+    await click('[role=tab][data-tab="applied"]',400); a.bars=qa('.bar-row').length; a.tl=qa('.timeline > li').length; a.cur=txt('.timeline > li.cur .tl-head'); a.linked=!!q('.timeline > li.cur [data-act="imp-goto"]'); a.hist=!!q('a[href="#/history/company"]'); return a;`);
+  check('I-05', r.cols.length === 4 && r.firstCompany && r.src, r.cols.join(' / '));
+  check('I-06', /회사정책 v[\d.]+으로 제안에 반영/.test(r.toast) && r.approved && r.rejected, `${r.toast}, 수정 문구로 승인 ${r.approved}, 반려 이동 ${r.rejected}`);
+  check('I-08', r.bars > 0 && r.tl >= 2 && /현재/.test(r.cur) && r.linked && r.hist, `수용률 막대 ${r.bars}, 버전 ${r.tl}개, ${r.cur}`);
+});
 
 // ---------- 감사 결과 정리 ----------
 const flat = (key) => Object.entries(auditAll).flatMap(([s, a]) => (a[key] || []).map((x) => `${s}: ${x}`));

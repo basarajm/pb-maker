@@ -1,5 +1,5 @@
 // PB 메이커 V2 · 업무 도구형 UI
-// 화면: 평가할 안건(#/board) → 안건 검토(#/review/:id) · PB 의견 비교(#/compare) · 제안 기준(#/guidelines) · 변경 이력(#/history) · 데이터 관리(#/data) · 보관함(#/archive)
+// 화면: 평가할 안건(#/board) → 안건 검토(#/review/:id) · PB 의견 비교(#/compare) · 제안 기준(#/guidelines) · 변경 이력(#/history) · 제안 개선 관리(#/improve) · 데이터 관리(#/data) · 보관함(#/archive)
 
 // ---------- 공통 ----------
 class Raw { constructor(s) { this.s = s; } }
@@ -17,7 +17,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* 저장 불가 환경 */ } },
 };
 
-const S = { token: store.get('pb_token'), me: null, meta: null, board: null, navOrder: [], filters: { q: '', cat: 'all', sort: 'default', more: { todo: false, done: false } }, R: null, history: null, assets: null };
+const S = { imp: { tab: 'review', fb: 'all', d: null, open: {} }, token: store.get('pb_token'), me: null, meta: null, board: null, navOrder: [], filters: { q: '', cat: 'all', sort: 'default', more: { todo: false, done: false } }, R: null, history: null, assets: null };
 const app = document.getElementById('app');
 const modalRoot = document.getElementById('modal-root');
 
@@ -90,6 +90,7 @@ function header(active) {
     <a class="logo" href="#/board" aria-label="PB maker 홈">PB maker</a>
     <nav aria-label="주 메뉴">
       ${MENU.map(([k, l]) => html`<a href="#/${k}" ${attr(active === k, 'aria-current="page"')}>${l}</a>`)}
+      <a href="#/improve" class="lock" ${attr(active === 'improve', 'aria-current="page"')}>${ICON.lock}제안 개선 관리<span class="sr-only"> (관리자 전용)</span></a>
       <a href="#/data" class="lock" ${attr(active === 'data', 'aria-current="page"')}>${ICON.lock}데이터 관리<span class="sr-only"> (관리자 전용)</span></a>
     </nav>
     <div class="who"><b>${S.me.name} PB</b><button type="button" class="btn-round" data-act="logout">로그아웃</button></div>
@@ -283,6 +284,7 @@ async function viewReview(caseId) {
     form: mergeForm(emptyForm(ths), submitted ? d.submittedForm : d.draft), legacySubmit: submitted && !d.submittedForm,
     open: { basic: true, rules: false, mine: false, polish: false }, chatDraft: '', log: d.reviseLog || [], sending: false,
     proposal: d.session.proposal, rev: d.revision,
+    pbPreviewOn: false, pbPreview: null, pbPreviewLoading: false,
   };
   renderReview();
 }
@@ -415,11 +417,20 @@ function tableBlock(t) {
   return html`<div class="blk"><h3>${t.title}</h3><div class="tbl-wrap"><table class="tbl"><thead><tr>${t.columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead><tbody>${t.rows.map((r) => html`<tr>${r.map((v) => html`<td>${v}</td>`)}</tr>`)}</tbody></table></div></div>`;
 }
 function proposalDoc(R) {
-  const p = R.proposal;
+  const preview = R.pbPreviewOn && R.pbPreview;
+  const p = preview ? R.pbPreview.proposal : R.proposal;
+  const pbCount = R.d.pbProfile?.count || 0;
   const list = (title, arr, ordered = false) => (arr?.length ? html`<div class="blk"><h3>${title}</h3>${raw(ordered ? '<ol class="plain">' : '<ul class="plain">')}${arr.map((x) => html`<li>${x.text ?? x}</li>`)}${raw(ordered ? '</ol>' : '</ul>')}</div>` : '');
   return html`<section class="card doc prop" id="prop-doc" aria-label="AI 제안서" tabindex="0">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill-label green">AI 제안서</span>${R.rev > 1 ? html`<span class="badge sm draft">수정본 v${R.rev}</span>` : ''}</div>
+    <div class="prop-top">
+      <div class="prop-tags"><span class="pill-label green">AI 제안서</span>${!preview && R.rev > 1 ? html`<span class="badge sm draft">수정본 v${R.rev}</span>` : ''}</div>
+      <button type="button" class="chip pv-toggle" id="pb-preview-toggle" data-act="toggle-pb-preview" aria-pressed="${String(!!R.pbPreviewOn)}" ${attr(R.pbPreviewLoading, 'disabled')}>${R.pbPreviewLoading ? '미리보기 불러오는 중…' : `내 취향 미리보기${pbCount ? ` (${pbCount})` : ''}`}</button>
+    </div>
     <h2>AI PB는 이렇게 제안했어요!</h2>
+    ${preview ? html`<div class="grey pv-banner"><span class="k">내 PB 취향 적용 미리보기 ${R.pbPreview.pbVersion ? `· v${R.pbPreview.pbVersion} (${R.pbPreview.pbItemCount}개 기준)` : '· 등록된 기준 없음'}</span>
+      <span class="v">${R.pbPreview.pbItemCount ? '개인 기준을 적용한 참고안입니다. 평가 제출은 회사정책 기준안으로 기록돼요.' : '아직 자동 반영된 개인 기준이 없어 회사정책 기준안과 동일합니다.'}</span>
+      ${R.pbPreview.appliedPbRules?.length || R.pbPreview.appliedMemories?.length ? html`<ul class="plain" style="margin-top:4px">${R.pbPreview.appliedPbRules.map((x) => html`<li>${x.id}: ${x.text}</li>`)}${R.pbPreview.appliedMemories.map((m) => html`<li>교정 기억: ${m}</li>`)}</ul>` : ''}
+    </div>` : ''}
     ${list('제안 이유', p.rationale)}
     ${p.alerts?.length ? html`<div class="alert">${p.alerts.map((a) => html`<div>${a.text}</div>`)}</div>` : ''}
     ${list('고객에게 먼저 여쭐 것', p.questions, true)}
@@ -654,7 +665,7 @@ async function submitEval() {
   }
   const f = R.form;
   const ths = thresholdsOf(R);
-  await api(`/api/v2/sessions/${R.d.session.id}/submit`, {
+  const res = await api(`/api/v2/sessions/${R.d.session.id}/submit`, {
     priority: f.prio, triggerView: f.alert,
     thresholdViews: Object.fromEntries(ths.map((t) => [t.id, { dir: f.th[t.id].dir, value: f.th[t.id].value }])),
     scores: f.scores, comment: f.reason,
@@ -667,11 +678,16 @@ async function submitEval() {
   R.submitted = true;
   R.status = 'done';
   R.d.responders += 1;
+  if (res.autoLearned?.length) {
+    R.pbPreview = null;
+    R.d.pbProfile = { version: res.autoLearned.at(-1).version, count: (R.d.pbProfile?.count || 0) + res.autoLearned.length };
+    rerenderProposal();
+  }
   const k = S.board?.cases.find((x) => x.id === R.caseId);
   if (k) Object.assign(k, { status: 'done', drafting: false });
   S.board = null; // 다음에 목록을 열 때 집계를 새로 받는다.
   rerenderPanel();
-  toast('평가를 제출했어요. 평가 완료로 옮겨졌어요.');
+  toast(res.autoLearned?.length ? `평가를 제출했고, 내 PB 취향에 ${res.autoLearned.length}건을 자동 반영했어요.` : '평가를 제출했어요. 평가 완료로 옮겨졌어요.');
 }
 
 async function sendChat() {
@@ -686,8 +702,14 @@ async function sendChat() {
   try {
     const r = await api(`/api/v2/sessions/${R.d.session.id}/revise`, { text });
     R.log.push({ who: 'ai', text: r.reply });
+    if (r.autoLearned?.length) {
+      R.pbPreview = null;
+      R.d.pbProfile = { version: r.autoLearned.at(-1).version, count: (R.d.pbProfile?.count || 0) + r.autoLearned.length };
+      R.log.push({ who: 'ai', text: `[내 PB 취향 자동 반영 · v${r.autoLearned.at(-1).version}] ${r.autoLearned.map((x) => x.text).join(' / ')} (제안 기준·변경 이력에서 되돌릴 수 있어요)` });
+    }
     R.proposal = r.proposal;
     R.rev = r.revision;
+    R.pbPreviewOn = false;
     rerenderProposal();
   } catch (e) {
     R.log.push({ who: 'ai', text: `제안서를 고치지 못했어요: ${e.message}` });
@@ -791,35 +813,59 @@ async function viewCompareDetail(id) {
 }
 
 // ---------- 제안 기준 ----------
+const CAND_SOURCE = { llm_reflect: ['AI 분석', 'done'], market_rule: ['시황 규칙', 'draft'] };
 async function viewGuidelines() {
   const admin = S.me.isAdmin;
-  const [g, cands, review] = await Promise.all([api('/api/guidelines'), api('/api/candidates'), admin ? api('/api/review') : null]);
+  const [g, cands, review, metrics] = await Promise.all([api('/api/guidelines'), api('/api/candidates'), admin ? api('/api/review') : null, admin ? api('/api/agent/metrics') : null]);
   const pending = cands.filter((c) => c.status === 'pending');
   const RULEBOOK = ['기준값', '충돌 해소', '발동 조건', '제안 구성', '처리 방식', '연락 시점'];
   const groups = [
     ['기준집 후보 (기준값·충돌 해소·발동 조건·구성·처리 방식·연락 시점)', pending.filter((c) => RULEBOOK.includes(c.category))],
-    ['시장 판단 후보', pending.filter((c) => c.category === '시장 판단')],
-    ['회사정책 후보', pending.filter((c) => c.layer === 'company' && c.category !== '시장 판단' && !RULEBOOK.includes(c.category))],
+    ['시황 규칙 · 시장 판단 후보', pending.filter((c) => c.category === '시황 규칙' || c.category === '시장 판단')],
+    ['회사정책 후보', pending.filter((c) => c.layer === 'company' && !['시장 판단', '시황 규칙'].includes(c.category) && !RULEBOOK.includes(c.category))],
     ['PB 취향 후보', pending.filter((c) => c.layer === 'pb')],
   ];
+  const impactBlock = (imp) => {
+    if (!imp || (!imp.simulated && !imp.note)) return '';
+    if (!imp.simulated) return html`<div class="ev">영향도: ${imp.note}</div>`;
+    return html`<div class="impact-box">
+      <div class="tabs-row"><span class="badge xs todo">영향 안건 ${imp.affectedCount}/${imp.totalCases}건</span>${imp.regressionCount ? html`<span class="badge xs prio">회귀 주의 ${imp.regressionCount}건</span>` : ''}</div>
+      ${imp.affectedCases?.length ? html`<details><summary class="small impact-sum">변경될 안건 미리보기</summary><ul class="list-plain">${imp.affectedCases.map((a) => html`<li><b>${a.caseId}</b> ${a.title} — ${a.changes.join(' · ')}</li>`)}</ul></details>` : ''}
+      ${imp.regressions?.length ? html`<ul class="list-plain impact-warn">${imp.regressions.map((w) => html`<li><b>${w.caseId}</b> ${w.reason}</li>`)}</ul>` : ''}
+    </div>`;
+  };
   const candCard = (c) => {
     const can = c.layer === 'company' ? admin : admin || c.pbId === S.me.id;
+    const src = CAND_SOURCE[c.source];
     return html`<article class="cand">
-      <div><span class="badge sm ${c.layer === 'company' ? 'draft' : 'prio'}">${c.category}</span>${c.pbName ? html` <span class="muted small">${c.pbName} PB</span>` : ''}</div>
+      <div class="tabs-row"><span class="badge sm ${c.layer === 'company' ? 'draft' : 'prio'}">${c.category}</span>${src ? html`<span class="badge xs ${src[1]}">${src[0]}</span>` : ''}${c.pbName ? html`<span class="muted small">${c.pbName} PB</span>` : ''}</div>
       ${can ? html`<label class="lbl"><span class="sr-only">후보 문구</span><textarea class="textarea" id="cand-${c.id}" rows="2">${c.text}</textarea></label>` : html`<p style="margin:0">${c.text}</p>`}
-      <div class="ev">근거: ${c.evidence.summary || ''}${c.evidence.pbs ? ` (${c.evidence.pbs.join(', ')})` : ''}${c.rule ? ' · 승인하면 제안 엔진에 바로 반영' : ' · 승인하면 문구로 기록'}</div>
+      <div class="ev">근거: ${c.evidence.summary || ''}${c.evidence.pbs?.length ? ` (${c.evidence.pbs.join(', ')})` : ''}${c.rule ? ' · 승인하면 제안 엔진에 바로 반영' : ' · 승인하면 교정 기억으로 반영'}</div>
+      ${impactBlock(c.impact)}
       ${can ? html`<div class="acts"><button type="button" class="btn sm" data-act="cand" data-id="${c.id}" data-d="reject">반려</button><button type="button" class="btn sm primary" data-act="cand" data-id="${c.id}" data-d="approve">승인 → 새 버전</button></div>` : html`<p class="ev" style="margin:0">관리자 승인 대기 중</p>`}
     </article>`;
   };
   const itemsBlock = (layer, ver, editable) => html`
-    ${ver?.items?.length ? ver.items.map((i) => html`<div class="g-item"><span class="id">${i.id}</span><div><span class="badge xs todo">${i.category}</span> ${i.text}${i.rule ? html` <span class="badge xs done">자동 적용</span>` : ''}</div>
+    ${ver?.items?.length ? ver.items.map((i) => html`<div class="g-item"><span class="id">${i.id}</span><div><span class="badge xs todo">${i.category}</span> ${i.text}${i.rule ? html` <span class="badge xs done">자동 적용</span>` : ''}${i.auto ? html` <span class="badge xs draft">자동 반영</span>` : ''}</div>
       ${editable ? html`<span class="acts"><button type="button" class="btn sm" data-act="g-edit" data-layer="${layer}" data-id="${i.id}" data-text="${i.text}" data-cat="${i.category}" aria-label="${i.id} 수정">수정</button><button type="button" class="btn sm" data-act="g-del" data-layer="${layer}" data-id="${i.id}" aria-label="${i.id} 삭제">삭제</button></span>` : html`<span></span>`}</div>`) : html`<p class="empty">아직 항목이 없어요.</p>`}
     ${editable ? html`<div style="padding-top:12px"><button type="button" class="btn sm" data-act="g-add" data-layer="${layer}">＋ 항목 추가</button></div>` : ''}`;
+  const metricsBlock = (m) => {
+    if (!m) return '';
+    return html`<section class="card"><div class="sec-head"><div class="t"><h2>자기개선 현황 <span class="muted small">관리자</span></h2><span>회사정책 버전별 1차 제안 수용률과 개별 PB 자동 반영 유지 현황입니다.</span></div>
+      <span class="badge sm ${m.llm ? 'done' : 'todo'}">${m.llm ? 'AI 분석 연결됨' : '규칙 엔진 모드'}</span></div>
+      <div class="panel-pad">
+        <div class="tabs-row"><span class="badge sm draft">공용 교정 기억 ${m.memories.company}건</span><span class="badge sm prio">PB 개인 교정 기억 ${m.memories.pb}건</span><span class="badge sm todo">PB 자동 반영 ${m.pbAuto.active}/${m.pbAuto.total}건 유지${m.pbAuto.retentionRate != null ? ` (${m.pbAuto.retentionRate}%)` : ''}</span></div>
+        ${m.versions.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">정책 버전</th><th scope="col" class="num">평가 건수</th><th scope="col" class="num">1차 수용률</th><th scope="col" class="num">평균 별점</th><th scope="col" class="num">평균 수정 횟수</th></tr></thead><tbody>
+          ${m.versions.map((v) => html`<tr><td class="b">v${v.version}</td><td class="num">${v.feedbackCount}건</td><td class="num">${v.acceptanceRate}%</td><td class="num">${v.avgScore ?? '-'}</td><td class="num">${v.avgRevisions}회</td></tr>`)}
+        </tbody></table></div>` : html`<p class="muted small" style="margin:0">아직 집계된 평가가 없어요.</p>`}
+      </div></section>`;
+  };
   page('guidelines', html`
-    <header class="page-head"><h1>제안 기준</h1><p>PB 평가에서 모인 의견이 AI PB의 제안 기준이 됩니다. 회사정책은 모든 PB에게, PB 취향은 내 수정안에만 적용됩니다.</p></header>
+    <header class="page-head"><h1>제안 기준</h1><p>PB 평가와 수정 대화에서 모인 의견이 AI PB의 제안 기준이 됩니다. 회사정책은 관리자 승인 후 모든 PB에게, PB 취향은 내 수정안과 미리보기에 자동 반영됩니다.</p></header>
     <div class="wrap">
+      ${metricsBlock(metrics)}
       <section class="card">
-        <div class="sec-head"><div class="t"><h2>피드백 반영 후보</h2><span>PB ${S.meta.thresholds.minPbs}명 이상 평가한 안건에서 ${Math.round(S.meta.thresholds.consensus * 100)}% 이상 일치하면 회사정책 후보가 됩니다.</span></div>
+        <div class="sec-head"><div class="t"><h2>피드백 반영 후보</h2><span>통계 합의(${S.meta.thresholds.minPbs}명 이상 · ${Math.round(S.meta.thresholds.consensus * 100)}%+), 시황 규칙, AI 비정형 분석 후보를 영향도 검증과 함께 모읍니다.</span></div>
           ${admin ? html`<button type="button" class="btn primary" data-act="run-analysis">피드백 분석 실행</button>` : html`<span class="muted small">분석 실행은 관리자 권한입니다</span>`}</div>
         <div class="panel-pad">${groups.map(([t, list]) => html`<div class="dist"><h3>${t} (${list.length})</h3>${list.length ? html`<div class="grid2">${list.map(candCard)}</div>` : html`<p class="muted small" style="margin:0">대기 중인 후보가 없어요.</p>`}</div>`)}</div>
       </section>
@@ -829,7 +875,7 @@ async function viewGuidelines() {
           <p class="help">모든 PB에게 공통으로 적용합니다. 초기 항목은 준법 부서 검토 전 초안입니다.</p>
           <div>${itemsBlock('company', g.company, admin)}</div><a class="small" href="#/history/company">변경 이력과 되돌리기 →</a></section>
         <section class="card panel-pad"><h2 style="margin:0;font-size:17px">${S.me.name} PB 취향 <span class="badge sm prio">${g.pb ? `v${g.pb.version}` : '없음'}</span></h2>
-          <p class="help">AI와 제안서를 고칠 때만 반영합니다. 회사정책을 넘어설 수 없습니다.</p>
+          <p class="help">평가와 제안서 수정 대화에서 자동 반영되며, 미리보기와 제안서 고치기에 적용됩니다. 회사정책을 넘어설 수 없습니다.</p>
           <div>${itemsBlock('pb', g.pb, true)}</div><a class="small" href="#/history/pb/${S.me.id}">변경 이력과 되돌리기 →</a></section>
       </div>
     </div>`);
@@ -871,7 +917,7 @@ function promptItem({ title, layer, op, itemId, text = '', category = '' }) {
 }
 
 // ---------- 변경 이력 ----------
-const KIND = { feedback: ['피드백 반영', 'done'], manual: ['직접 수정', 'todo'], rollback: ['되돌림', 'prio'], seed: ['초기 정책', 'draft'] };
+const KIND = { feedback: ['피드백 반영', 'done'], auto: ['자동 반영', 'done'], manual: ['직접 수정', 'todo'], rollback: ['되돌림', 'prio'], seed: ['초기 정책', 'draft'] };
 const OPS = { add: '추가', edit: '수정', delete: '삭제', rollback: '복원', revert: '해제', restore: '재적용' };
 async function viewHistory(layer = 'company', pbId) {
   const target = layer === 'pb' ? Number(pbId) || S.me.id : null;
@@ -937,6 +983,115 @@ function openRollback(version) {
     S.meta = await api('/api/meta');
     await viewHistory(h.layer, h.pbId);
   }));
+}
+
+// ---------- 제안 개선 관리 (관리자) ----------
+// 수집된 피드백 → AI 개선안 → 관리자 검토 → 제안 반영의 흐름을 한 화면에서 관리한다.
+const IMP_TABS = [['feedback', '수집된 피드백'], ['review', '개선안 검토'], ['applied', '반영 이력']];
+const CAND_STATUS = { pending: ['검토 대기', 'prio'], approved: ['승인 · 반영', 'done'], rejected: ['반려', 'todo'], reverted: ['되돌림', 'draft'] };
+const CAND_SRC_LABEL = { stat: '통계 합의', llm_reflect: 'AI 분석', market_rule: '시황 규칙' };
+const FB_FILTERS = [['all', '전체'], ['new', '새 피드백'], ['diff', 'AI 제안과 다름'], ['unlinked', '개선안 미연결']];
+
+async function viewImprove() {
+  if (!S.me.isAdmin) {
+    page('improve', html`<header class="page-head"><h1>제안 개선 관리</h1><p>관리자 전용 메뉴입니다.</p></header>
+      <div class="wrap"><section class="card panel-pad"><p style="margin:0">피드백 분석과 개선안 승인은 관리자 권한이 필요해요. 로그아웃한 뒤 관리자 코드로 다시 입장해 주세요.</p></section></div>`);
+    return;
+  }
+  S.imp.d = await api('/api/v2/admin/pipeline');
+  renderImprove();
+}
+
+function renderImprove() {
+  const d = S.imp.d;
+  const st = d.stages;
+  const acc = st.applied.acceptance;
+  const lastAcc = acc.at(-1);
+  const prevAcc = acc.at(-2);
+  const stage = (n, tab, title, big, sub, extra = '') => html`<button type="button" class="stage ${S.imp.tab === tab ? 'on' : ''}" data-act="imp-tab" data-tab="${tab}" aria-pressed="${String(S.imp.tab === tab)}">
+      <span class="no">${n}</span><span class="tt">${title}</span><span class="big">${big}</span><span class="sub">${sub}</span>${extra}</button>`;
+  const arrow = html`<span class="flow-arrow" aria-hidden="true">${ICON.next}</span>`;
+  const body = S.imp.tab === 'feedback' ? impFeedback(d) : S.imp.tab === 'applied' ? impApplied(d) : impReview(d);
+  page('improve', html`
+    <header class="page-head imp-head"><div><h1>제안 개선 관리</h1><p>PB 피드백을 AI가 분석해 제안 방식 개선안을 만들고, 관리자가 검토·승인하면 AI PB의 제안에 반영됩니다.</p></div>
+      <div class="imp-run"><span class="badge sm ${d.llm ? 'done' : 'todo'}">${d.llm ? 'AI 분석 연결됨' : '규칙 엔진 모드'}</span>
+        <span class="muted small">마지막 분석 ${d.lastAnalysisAt ? fmtTime(d.lastAnalysisAt) : '없음'}</span>
+        <button type="button" class="btn primary" data-act="imp-run">AI 분석 실행${st.feedback.fresh ? ` (새 피드백 ${st.feedback.fresh}건)` : ''}</button></div></header>
+    <div class="wrap">
+      <section class="flow" aria-label="제안 개선 흐름">
+        ${stage(1, 'feedback', '피드백 수집', `${st.feedback.total}건`, `PB ${st.feedback.pbs}명 · 안건 ${st.feedback.cases}개`, st.feedback.fresh ? html`<span class="badge xs prio">새 ${st.feedback.fresh}건</span>` : '')}
+        ${arrow}
+        ${stage(2, 'review', 'AI 개선안', `${st.ai.pending}건 대기`, `누적 ${st.ai.total}건${st.ai.pbPending ? ` · PB 취향 ${st.ai.pbPending}건` : ''}`)}
+        ${arrow}
+        ${stage(3, 'review', '관리자 검토', `승인 ${st.review.approved}`, `반려 ${st.review.rejected} · 되돌림 ${st.review.reverted}`)}
+        ${arrow}
+        ${stage(4, 'applied', '제안 반영', st.applied.current ? `v${st.applied.current}` : '-', lastAcc ? `v${lastAcc.version} 평가 기준 1차 수용률 ${lastAcc.rate}%${prevAcc ? ` (${signed(lastAcc.rate - prevAcc.rate)}p)` : ''}` : '평가 집계 전')}
+      </section>
+      <div class="tabs-row imp-tabs" role="tablist" aria-label="보기 선택">${IMP_TABS.map(([k, l]) => html`<button type="button" role="tab" class="btn sm ${S.imp.tab === k ? 'primary' : ''}" data-act="imp-tab" data-tab="${k}" aria-selected="${String(S.imp.tab === k)}">${l}</button>`)}</div>
+      ${body}
+    </div>`);
+}
+
+function impFeedback(d) {
+  const f = S.imp.fb;
+  const rows = d.feedback.filter((x) => (f === 'new' ? x.isNew : f === 'diff' ? !x.accepted : f === 'unlinked' ? !x.candidates.length : true));
+  const candBadge = (c) => html`<button type="button" class="badge xs ${CAND_STATUS[c.status]?.[1] || 'todo'} linkish" data-act="imp-goto" data-id="${c.id}">개선안 #${c.id} ${CAND_STATUS[c.status]?.[0] || c.status}</button>`;
+  return html`<section class="card">
+    <div class="sec-head"><div class="t"><h2>수집된 피드백 (${rows.length})</h2><span>PB가 평가서에 남긴 판단과 의견입니다. AI 분석은 이 기록에서 반복되는 의견을 찾아 개선안을 만듭니다.</span></div>
+      <div class="seg flex" role="group" aria-label="피드백 필터">${FB_FILTERS.map(([k, l]) => html`<button type="button" data-act="imp-fb" data-f="${k}" aria-pressed="${String(f === k)}">${l}</button>`)}</div></div>
+    ${rows.length ? html`<div class="tbl-wrap"><table class="tbl imp-fb"><thead><tr><th scope="col">제출 시각</th><th scope="col">PB</th><th scope="col">안건</th><th scope="col">AI 제안 → PB 판단</th><th scope="col" class="num">평균 별점</th><th scope="col">의견</th><th scope="col">연결된 개선안</th></tr></thead><tbody>
+      ${rows.map((x) => html`<tr><td class="nowrap">${fmtTime(x.createdAt)}${x.isNew ? html` <span class="badge xs prio">새</span>` : ''}</td><td class="nowrap">${x.pbName}</td>
+        <td><a href="#/compare/${encodeURIComponent(x.caseId)}">${x.title}</a><div class="muted small">${x.caseId} · 정책 v${x.companyVersion}</div></td>
+        <td>${x.accepted ? html`<span class="badge xs done">일치</span> ${x.baseline}` : html`<span class="badge xs prio">다름</span> ${x.baseline} → <b>${x.preferred}</b>`}</td>
+        <td class="num">${x.score ?? '-'}</td><td class="cmt">${x.comment || html`<span class="muted">-</span>`}</td>
+        <td>${x.candidates.length ? html`<div class="tabs-row">${x.candidates.map(candBadge)}</div>` : html`<span class="muted small">아직 없음</span>`}</td></tr>`)}
+    </tbody></table></div>` : html`<p class="empty panel-pad">조건에 맞는 피드백이 없어요.</p>`}
+  </section>`;
+}
+
+function impCandCard(c, d) {
+  const pending = c.status === 'pending';
+  const src = CAND_SRC_LABEL[c.source] || c.source;
+  const fbs = d.feedback.filter((f) => c.feedbackIds.includes(f.id));
+  const open = S.imp.open[c.id];
+  const imp = c.impact || {};
+  return html`<article class="cand imp-cand" id="imp-c-${c.id}">
+    <div class="tabs-row"><span class="muted small">#${c.id}</span><span class="badge sm ${c.layer === 'company' ? 'draft' : 'prio'}">${c.layer === 'company' ? '회사정책' : `${c.pbName || ''} PB 취향`}</span><span class="badge xs todo">${c.category}</span><span class="badge xs ${c.source === 'llm_reflect' ? 'done' : 'todo'}">${src}</span></div>
+    ${pending ? html`<label class="lbl"><span class="small muted">AI가 만든 개선안 (승인 전에 문구를 고칠 수 있어요)</span><textarea class="textarea" id="imp-text-${c.id}" rows="3">${c.text}</textarea></label>` : html`<p style="margin:0">${c.text}</p>`}
+    <div class="ev">근거: ${c.evidence.summary || '-'}${c.evidence.pbs?.length ? ` (${c.evidence.pbs.join(', ')})` : ''}</div>
+    ${c.evidence.quotes?.length ? html`<ul class="list-plain quotes">${c.evidence.quotes.map((q) => html`<li>“${q}”</li>`)}</ul>` : ''}
+    ${imp.simulated ? html`<div class="impact-box"><div class="tabs-row"><span class="badge xs todo">영향 안건 ${imp.affectedCount}/${imp.totalCases}건</span>${imp.regressionCount ? html`<span class="badge xs prio">회귀 주의 ${imp.regressionCount}건</span>` : html`<span class="badge xs done">회귀 없음</span>`}</div>
+      ${imp.regressions?.length ? html`<ul class="list-plain impact-warn">${imp.regressions.map((w) => html`<li><b>${w.caseId}</b> ${w.reason}</li>`)}</ul>` : ''}</div>` : ''}
+    <div class="tabs-row">${fbs.length ? html`<button type="button" class="btn sm" data-act="imp-ev" data-id="${c.id}" aria-expanded="${String(!!open)}">근거 피드백 ${fbs.length}건 ${open ? '접기' : '보기'}</button>` : html`<span class="muted small">연결된 피드백 없음</span>`}
+      ${!pending ? "" : c.rule ? html`<span class="muted small">승인하면 제안 엔진 규칙으로 바로 반영</span>` : html`<span class="muted small">승인하면 제안 기준 문구로 반영</span>`}</div>
+    ${open ? html`<ul class="list-plain ev-list">${fbs.map((f) => html`<li><b>${f.pbName}</b> <span class="muted">${f.title} · ${fmtTime(f.createdAt)}</span><br>${f.accepted ? 'AI 제안에 동의' : `AI '${f.baseline}' → PB '${f.preferred}'`}${f.comment ? ` · ${f.comment}` : ''}</li>`)}</ul>` : ''}
+    ${pending ? html`<div class="acts"><button type="button" class="btn sm" data-act="imp-decide" data-id="${c.id}" data-d="reject">반려</button><button type="button" class="btn sm primary" data-act="imp-decide" data-id="${c.id}" data-d="approve">승인하고 반영</button></div>`
+      : html`<div class="ev">${c.decidedBy ? `${c.decidedBy} · ${fmtTime(c.decidedAt)}` : ''}${c.appliedVersion ? ` · 회사정책 v${c.appliedVersion}에 반영` : ''}${c.status === 'reverted' ? html` <button type="button" class="btn sm" data-act="imp-reopen" data-id="${c.id}">다시 검토</button>` : ''}</div>`}
+  </article>`;
+}
+
+function impReview(d) {
+  const cols = ['pending', 'approved', 'rejected', 'reverted'];
+  return html`<section class="kanban" aria-label="개선안 검토">${cols.map((k) => {
+    const list = d.candidates.filter((c) => c.status === k).sort((a, b) => (a.layer === b.layer ? b.id - a.id : a.layer === 'company' ? -1 : 1));
+    return html`<div class="kb-col"><div class="kb-head"><span class="badge sm ${CAND_STATUS[k][1]}">${CAND_STATUS[k][0]}</span><span class="muted small">${list.length}건</span></div>
+      <div class="kb-list">${list.length ? list.map((c) => impCandCard(c, d)) : html`<p class="muted small" style="margin:0">${k === 'pending' ? '검토할 개선안이 없어요. 새 피드백이 모이면 AI 분석을 실행해 주세요.' : '없음'}</p>`}</div></div>`;
+  })}</section>`;
+}
+
+function impApplied(d) {
+  const acc = d.stages.applied.acceptance;
+  const max = 100;
+  return html`<div class="grid2 imp-applied">
+    <section class="card"><div class="sec-head"><div class="t"><h2>버전별 1차 제안 수용률</h2><span>PB가 AI PB의 첫 제안을 그대로 고른 비율입니다. 개선안이 반영될수록 올라가야 합니다.</span></div></div>
+      <div class="panel-pad">${acc.length ? html`<div class="bars" role="list">${acc.map((a) => html`<div class="bar-row" role="listitem"><span class="lab">v${a.version}</span><span class="track"><span class="fill" style="width:${Math.round((a.rate / max) * 100)}%"></span></span><span class="val">${a.rate}% <span class="muted small">(${a.n}건)</span></span></div>`)}</div>` : html`<p class="muted small" style="margin:0">아직 집계된 평가가 없어요.</p>`}
+        <div class="tabs-row" style="margin-top:12px"><span class="badge sm draft">공용 교정 기억 ${d.memories.company}건</span><span class="badge sm prio">PB 개인 교정 기억 ${d.memories.pb}건</span></div></div></section>
+    <section class="card"><div class="sec-head"><div class="t"><h2>회사정책 반영 이력</h2><span>승인된 개선안이 새 버전으로 기록됩니다. 되돌리기는 변경 이력에서 할 수 있어요.</span></div><a class="btn sm" href="#/history/company">변경 이력 열기</a></div>
+      <ol class="timeline">${d.versions.map((v, i) => html`<li class="${i === 0 ? 'cur' : ''}"><div class="tl-head"><b>v${v.version}</b>${i === 0 ? html` <span class="badge xs done">현재</span>` : ''} <span class="muted small">${fmtTime(v.createdAt)} · ${v.author}</span></div>
+        <div class="small">${v.note || '-'}${v.candidates.length ? html` · ${v.candidates.map((id) => html`<button type="button" class="badge xs done linkish" data-act="imp-goto" data-id="${id}">개선안 #${id}</button>`)}` : ''}</div>
+        ${v.changes.length ? html`<ul class="list-plain small">${v.changes.slice(0, 4).map((ch) => html`<li><span class="badge xs ${ch.op === 'delete' ? 'prio' : ch.op === 'add' ? 'done' : 'draft'}">${{ add: '추가', edit: '수정', delete: '삭제' }[ch.op] || ch.op}</span> ${ch.id} ${ch.text}</li>`)}${v.changes.length > 4 ? html`<li class="muted">외 ${v.changes.length - 4}건</li>` : ''}</ul>` : ''}
+        ${v.metrics ? html`<div class="muted small">이 버전에서 평가 ${v.metrics.feedbackCount}건 · 1차 수용률 ${v.metrics.acceptanceRate}% · 평균 별점 ${v.metrics.avgScore ?? '-'}</div>` : ''}</li>`)}</ol></section>
+  </div>`;
 }
 
 // ---------- 데이터 관리 ----------
@@ -1076,11 +1231,66 @@ const actions = {
     refreshLive();
   },
   send: () => sendChat(),
+  async 'toggle-pb-preview'() {
+    const R = S.R;
+    if (!R || R.pbPreviewLoading) return;
+    if (R.pbPreviewOn) {
+      R.pbPreviewOn = false;
+      rerenderProposal();
+      document.getElementById('pb-preview-toggle')?.focus();
+      return;
+    }
+    if (!R.pbPreview) {
+      R.pbPreviewLoading = true;
+      rerenderProposal();
+      try {
+        R.pbPreview = await api('/api/v2/review/preview', { caseId: R.caseId });
+      } finally {
+        R.pbPreviewLoading = false;
+      }
+    }
+    R.pbPreviewOn = true;
+    rerenderProposal();
+    document.getElementById('pb-preview-toggle')?.focus();
+  },
+  // 제안 개선 관리
+  'imp-tab'(el) { S.imp.tab = el.dataset.tab; renderImprove(); },
+  'imp-fb'(el) { S.imp.fb = el.dataset.f; renderImprove(); document.querySelector(`[data-act="imp-fb"][data-f="${el.dataset.f}"]`)?.focus(); },
+  'imp-ev'(el) { S.imp.open[el.dataset.id] = !S.imp.open[el.dataset.id]; renderImprove(); document.querySelector(`[data-act="imp-ev"][data-id="${el.dataset.id}"]`)?.focus(); },
+  'imp-goto'(el) {
+    S.imp.tab = 'review';
+    renderImprove();
+    const card = document.getElementById(`imp-c-${el.dataset.id}`);
+    card?.scrollIntoView({ block: 'center' });
+    card?.classList.add('flash');
+  },
+  async 'imp-run'(el) {
+    el.disabled = true;
+    el.textContent = 'AI 분석 중…';
+    const r = await api('/api/analysis/run', {}).finally(() => { el.disabled = false; });
+    toast(`개선안 ${r.found}건 확인, 새로 ${r.added}건 올렸어요`);
+    S.imp.tab = 'review';
+    await viewImprove();
+  },
+  async 'imp-decide'(el) {
+    const text = document.getElementById(`imp-text-${el.dataset.id}`)?.value;
+    if (el.dataset.d === 'approve' && !String(text || '').trim()) throw new Error('개선안 문구를 입력해 주세요');
+    const r = await api(`/api/candidates/${el.dataset.id}/decide`, { decision: el.dataset.d, text });
+    toast(r.version ? `승인했어요. 회사정책 v${r.version}으로 제안에 반영됩니다` : '반려했어요');
+    S.meta = await api('/api/meta');
+    await viewImprove();
+  },
+  async 'imp-reopen'(el) {
+    await api(`/api/candidates/${el.dataset.id}/decide`, { decision: 'reopen' });
+    toast('검토 대기로 다시 올렸어요');
+    await viewImprove();
+  },
   // 제안 기준 · 변경 이력 · 데이터
   'close-modal'() { modalRoot.innerHTML = ''; },
   async 'run-analysis'() {
     const r = await api('/api/analysis/run', {});
-    toast(`후보 ${r.found}건 확인, 신규 ${r.added}건`);
+    const parts = [`통계 ${r.statFound ?? r.found}`, r.marketRulesFound ? `시황 규칙 ${r.marketRulesFound}` : '', r.llmRan ? `AI 분석 ${r.llmFound}` : ''].filter(Boolean).join(' · ');
+    toast(`후보 ${r.found}건 확인 (${parts}), 신규 ${r.added}건`);
     await viewGuidelines();
   },
   async cand(el) {
@@ -1214,6 +1424,7 @@ const route = guard(async () => {
   if (pageName === 'compare') return viewCompare(id);
   if (pageName === 'guidelines') return viewGuidelines();
   if (pageName === 'history') return viewHistory(arg === 'pb' ? 'pb' : 'company', arg2);
+  if (pageName === 'improve') return viewImprove();
   if (pageName === 'data') return viewData();
   if (pageName === 'archive') return viewArchive();
   return viewBoard();
