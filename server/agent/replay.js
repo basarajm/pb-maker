@@ -1,5 +1,6 @@
 // 섀도우 리플레이 검증기(후보 규칙 승인 전 전체 안건 영향도·회귀 시뮬레이션) 및 자기개선 성과 지표 집계.
 import { ACTIONS } from '../engine.js';
+import { TIMINGS, EXECUTION_MODES } from '../cases.js';
 import { allFeedback, summarizeScenario } from '../analysis.js';
 import { parse } from '../db.js';
 import * as G from '../guidelines.js';
@@ -10,10 +11,10 @@ function diffProposal(before, after) {
     changes.push(`제안 형태: ${ACTIONS[before.action] || before.action} → ${ACTIONS[after.action] || after.action}`);
   }
   if (before.timing !== after.timing) {
-    changes.push(`연락 시점: ${before.timing} → ${after.timing}`);
+    changes.push(`연락 시점: ${TIMINGS[before.timing] || before.timing} → ${TIMINGS[after.timing] || after.timing}`);
   }
   if (before.mode !== after.mode) {
-    changes.push(`처리 방식: ${before.mode} → ${after.mode}`);
+    changes.push(`처리 방식: ${EXECUTION_MODES[before.mode] || before.mode} → ${EXECUTION_MODES[after.mode] || after.mode}`);
   }
   if ((before.situation?.fired ?? true) !== (after.situation?.fired ?? true)) {
     changes.push(`발동 여부: ${before.situation?.fired ? '발동' : '미발동'} → ${after.situation?.fired ? '발동' : '미발동'}`);
@@ -34,6 +35,44 @@ function diffProposal(before, after) {
   return changes;
 }
 
+// 바뀐 제안을 그 안건의 PB 평가(사람별 최신)와 비교해 개선·회귀를 판정한다.
+// 보호 성격의 제안 형태. 이 형태에서 다른 형태로 바뀌면 기존 방침 완화로 본다.
+export const PROTECTIVE = { alert: 'high', hold: 'high', referral: 'mid', no_action: 'mid' };
+const JUDGE_DIMS = [['action', 'preferredAction', ACTIONS, '제안 형태'], ['timing', 'timing', TIMINGS, '연락 시점'], ['mode', 'execution', EXECUTION_MODES, '처리 방식']];
+export function judgeChange(before, after, list = []) {
+  const latest = [...new Map(list.map((f) => [f.pbId, f])).values()];
+  if (!latest.length) return { verdict: 'unrated', reason: 'PB 평가 없음', n: 0 };
+  let better = 0;
+  let worse = 0;
+  const notes = [];
+  for (const [pk, fk, L, label] of JUDGE_DIMS) {
+    if (before[pk] === after[pk]) continue;
+    const c = {};
+    for (const f of latest) if (f[fk]) c[f[fk]] = (c[f[fk]] || 0) + 1;
+    const top = Object.entries(c).sort((a, b) => b[1] - a[1])[0];
+    if (!top || top[1] / latest.length < 0.5) continue;
+    const pref = `${label} '${L[top[0]] || top[0]}' ${top[1]}/${latest.length}명`;
+    if (after[pk] === top[0]) {
+      better += 1;
+      notes.push(`PB 선호와 일치(${pref})`);
+    } else if (before[pk] === top[0]) {
+      worse += 1;
+      notes.push(`PB 선호와 불일치(${pref})`);
+    }
+  }
+  const verdict = better && worse ? 'mixed' : better ? 'improve' : worse ? 'regress' : 'neutral';
+  return { verdict, reason: notes.join(' · ') || `PB 평가 ${latest.length}건과 직접 관련 없음`, n: latest.length };
+}
+// 개선안의 근거가 된 안건(의도한 변경 대상)
+export function targetCases(candidate, feedbackList = []) {
+  const ev = candidate.evidence || {};
+  const ids = new Set(ev.feedbackIds || []);
+  const out = new Set(feedbackList.filter((f) => ids.has(f.id)).map((f) => f.caseId));
+  if (ev.scenario) out.add(ev.scenario);
+  if (candidate.rule?.when?.case) out.add(candidate.rule.when.case);
+  return out;
+}
+
 export function simulateCandidate({ candidate, cases, draftFor, currentRules, feedbackList = [] }) {
   if (!candidate?.rule) {
     return { simulated: false, note: '문구·메모리 후보(다음 LLM 제안 정제 단계에서 참고)', totalCases: cases.length, affectedCount: 0, affectedCases: [], regressionCount: 0, regressions: [] };
@@ -47,6 +86,9 @@ export function simulateCandidate({ candidate, cases, draftFor, currentRules, fe
   const nextRules = [...currentRules, previewItem];
   const affectedCases = [];
   const regressions = [];
+  const targets = targetCases(candidate, feedbackList);
+  const side = { total: 0, improve: 0, regress: 0, mixed: 0, neutral: 0, unrated: 0 };
+  const loosened = [];
 
   for (const k of cases) {
     let before;
@@ -59,7 +101,14 @@ export function simulateCandidate({ candidate, cases, draftFor, currentRules, fe
     }
     const changes = diffProposal(before, after);
     if (!changes.length) continue;
-    affectedCases.push({ caseId: k.id, title: k.title, beforeAction: ACTIONS[before.action] || before.action, afterAction: ACTIONS[after.action] || after.action, changes });
+    if (PROTECTIVE[before.action] && !PROTECTIVE[after.action]) loosened.push({ caseId: k.id, level: PROTECTIVE[before.action], from: ACTIONS[before.action], to: ACTIONS[after.action] || after.action });
+    const role = targets.has(k.id) ? 'target' : 'side';
+    const j = judgeChange(before, after, fbByCase.get(k.id) || []);
+    if (role === 'side') {
+      side.total += 1;
+      side[j.verdict] += 1;
+    }
+    affectedCases.push({ caseId: k.id, title: k.title, beforeKey: before.action, afterKey: after.action, beforeAction: ACTIONS[before.action] || before.action, afterAction: ACTIONS[after.action] || after.action, changes, role, verdict: j.verdict, reason: j.reason });
 
     // 회귀 경고: 기존에 PB 2명 이상이 70%+ 합의하고 평균 4.0점 이상으로 높이 평가한 기준안의 핵심 형태가 뒤집히는 경우
     const list = fbByCase.get(k.id) || [];
@@ -80,7 +129,10 @@ export function simulateCandidate({ candidate, cases, draftFor, currentRules, fe
     simulated: true,
     totalCases: cases.length,
     affectedCount: affectedCases.length,
-    affectedCases: affectedCases.slice(0, 12),
+    targetCount: affectedCases.length - side.total,
+    side,
+    loosened: loosened.slice(0, 8),
+    affectedCases: affectedCases.sort((a, b) => (a.role === b.role ? 0 : a.role === 'target' ? -1 : 1)).slice(0, 12),
     regressionCount: regressions.length,
     regressions: regressions.slice(0, 8),
   };

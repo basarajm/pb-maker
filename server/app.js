@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { openDb, inTx, now, newToken, parse, hashPassword, verifyPassword, sameCode } from './db.js';
 import * as G from './guidelines.js';
 import { ACTIONS, ACTION_GROUPS, ACTION_HINTS, SCORE_ITEMS, TYPE_LABELS, RISK_LABELS, ASSET_VIEWS, buildProposal, interpretFeedback, mergeOverrides, composeReply, expressionFor, changed, enrichHoldings, blockedAdds, analyzeClient } from './engine.js';
-import { allFeedback, summarizeScenario, deriveCandidates, saveCandidates, listCandidates, reviewSummary, THRESHOLDS } from './analysis.js';
+import { allFeedback, summarizeScenario, deriveCandidates, deriveRejectionCandidates, saveCandidates, listCandidates, reviewSummary, THRESHOLDS } from './analysis.js';
 import { llmEnabled, polishProposal, interpretWithLlm } from './llm.js';
 import { buildCaseProposal, caseClients, components as proposalComponents, retype, CATEGORIES, NATURES, CONFLICTS, EXECUTION_MODES, TIMINGS, TRIGGER_VIEWS } from './cases.js';
 import { registerV2 } from './v2.js';
@@ -575,8 +575,10 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     requireAdmin(me);
     const rules = G.effectiveRules(db);
     const fb = allFeedback(db);
-    const statCands = deriveCandidates({ feedback: fb, markets: markets(), clients: clients(), products, thresholds, caseInfo, params: effectiveParams(rules), conflictNow: (id) => effectiveConflict(rules, id) })
-      .map((c) => ({ ...c, source: 'stat' }));
+    const statCands = [
+      ...deriveCandidates({ feedback: fb, markets: markets(), clients: clients(), products, thresholds, caseInfo, params: effectiveParams(rules), conflictNow: (id) => effectiveConflict(rules, id) }),
+      ...deriveRejectionCandidates({ feedback: fb, caseTitle }),
+    ].map((c) => ({ ...c, source: 'stat' }));
     const reflected = await reflectCompanyFeedback({ db, feedback: fb, products, cases: caseData, currentRules: rules, statCandidates: statCands });
     const allCands = [...statCands, ...reflected.candidates];
     for (const c of allCands) {

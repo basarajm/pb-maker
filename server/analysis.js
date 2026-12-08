@@ -114,6 +114,13 @@ const legacyInfo = (id) => {
   return { id, legacy: true, title: id, marketId, clientId };
 };
 
+// 단위 뒤 조사 '로/으로': 받침이 없거나 ㄹ 받침이면 '로'. %·%p 같은 기호는 '퍼센트'로 읽어 '로'.
+const josaRo = (unit) => {
+  const code = String(unit).at(-1)?.charCodeAt(0) - 0xac00;
+  if (!(code >= 0 && code < 11172)) return '로';
+  const jong = code % 28;
+  return jong === 0 || jong === 8 ? '로' : '으로';
+};
 export function deriveCandidates({ feedback, markets, clients, products, thresholds = THRESHOLDS, caseInfo = legacyInfo, params = [], conflictNow = (id) => CONFLICTS[id]?.default }) {
   const out = [];
   const mName = (id) => markets.find((m) => m.id === id)?.name || id;
@@ -145,7 +152,7 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
           layer: 'company', fingerprint: `ban:${key}:${id}`, category: '상품 제외',
           text: `${scenarioLabel} 상황에서는 ${pName(id)}을 제안하지 않는다.`,
           rule: { type: 'productBan', when, productId: id },
-          evidence: { ...baseEvidence, summary: `${count}/${s.n}명이 제외 의견` },
+          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${count}건이 ${pName(id)}을(를) 제안에서 빼야 한다고 평가` },
         });
       }
     }
@@ -160,7 +167,7 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
           layer: 'company', fingerprint: `trait:${key}:${dim}:${dir}`, category: '제안 강도',
           text: `${scenarioLabel} 상황에서는 ${label}을 기본보다 ${dir > 0 ? up : down} 제안한다.`,
           rule: { type: 'traitShift', when, [dim]: dir * 15 },
-          evidence: { ...baseEvidence, summary: `${Math.round(Math.max(pos, neg) * 100)}%가 같은 방향 조정 요청` },
+          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${Math.round(Math.max(pos, neg) * 100)}%가 ${label}을 ${dir > 0 ? '높이' : '낮추'}는 쪽으로 조정 요청` },
         });
       }
     }
@@ -196,7 +203,7 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
         out.push({
           layer: 'company', fingerprint: `theme:${k.key}`, category: '공통 의견',
           text: `${k.label}.`, rule: null,
-          evidence: { pbs: [...new Set(hits.map((f) => f.pbName))], n: hits.length, summary: `PB ${pbs.size}/${allPbs.size}명이 '${k.key}' 관련 의견 제시`, quotes: hits.slice(0, 3).map((f) => `${f.pbName}: ${f.comment.slice(0, 70)}`), feedbackIds: hits.map((f) => f.id) },
+          evidence: { pbs: [...new Set(hits.map((f) => f.pbName))], n: hits.length, summary: `PB ${allPbs.size}명 중 ${pbs.size}명이 '${k.key}'에 관한 의견을 남김`, quotes: hits.slice(0, 3).map((f) => `${f.pbName}: ${f.comment.slice(0, 70)}`), feedbackIds: hits.map((f) => f.id) },
         });
       }
     }
@@ -319,7 +326,7 @@ function deriveTypeRules({ feedback, markets, clients, pName, thresholds, out })
         layer: 'company', fingerprint: `type-action:${fp}:${s.topAction}`, category: '활동 유형 (유형 규칙)',
         text: `${label}에게는 기본 활동을 '${ACTIONS[s.topAction]}'으로 한다.`,
         rule: { type: 'actionPreference', when, action: s.topAction },
-        evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${Math.round(s.consensus * 100)}%가 선택` },
+        evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${Math.round(s.consensus * 100)}%가 '${ACTIONS[s.topAction]}'을(를) 선택` },
       });
     }
     for (const [id, count] of Object.entries(s.removed)) {
@@ -328,7 +335,7 @@ function deriveTypeRules({ feedback, markets, clients, pName, thresholds, out })
           layer: 'company', fingerprint: `type-ban:${fp}:${id}`, category: '상품 제외 (유형 규칙)',
           text: `${label}에게는 ${pName(id)}을 제안하지 않는다.`,
           rule: { type: 'productBan', when, productId: id },
-          evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${count}건이 제외 의견` },
+          evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${count}건이 이 상품을 제안에서 빼야 한다고 평가` },
         });
       }
     }
@@ -343,7 +350,7 @@ function deriveTypeRules({ feedback, markets, clients, pName, thresholds, out })
         layer: 'company', fingerprint: `type-trait:${fp}:${dim}:${dir}`, category: '제안 강도 (유형 규칙)',
         text: `${label}에게는 ${name}을 기본보다 ${dir > 0 ? up : down} 제안한다.`,
         rule: { type: 'traitShift', when, [dim]: dir * 15 },
-        evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${Math.round(Math.max(pos, neg) * 100)}%가 같은 방향` },
+        evidence: { ...evidence, summary: `안건 ${scenarios.size}개, 평가 ${s.n}건 중 ${Math.round(Math.max(pos, neg) * 100)}%가 ${name}을 ${dir > 0 ? '높이' : '낮추'}는 쪽으로 평가` },
       });
     }
   }
@@ -425,7 +432,7 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
         layer: 'company', fingerprint: `execution:${detector}:${top[0]}`, category: '처리 방식',
         text: `${DETECTOR_LABELS[detector] || detector} 안건은 '${EXECUTION_MODES[top[0]]}'로 처리한다.`,
         rule: { type: 'execution', when: { detector }, mode: top[0] },
-        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `평가 ${list.length}건 중 ${Math.round((top[1] / list.length) * 100)}%`, feedbackIds: list.map((f) => f.id) },
+        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `평가 ${list.length}건 중 ${top[1]}건(${Math.round((top[1] / list.length) * 100)}%)이 '${EXECUTION_MODES[top[0]]}' 처리를 선택`, feedbackIds: list.map((f) => f.id) },
       });
     }
   }
@@ -444,7 +451,7 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
       if (value === p.current) continue;
       out.push({
         layer: 'company', fingerprint: `threshold:${p.id}:${value}`, category: '기준값',
-        text: `${p.label} 기준을 ${p.current}${p.unit}에서 ${value}${p.unit}으로 바꾼다 (${p.rule}).`,
+        text: `${p.label.endsWith('기준') ? p.label : `${p.label} 기준`}을 ${p.current}${p.unit}에서 ${value}${p.unit}${josaRo(p.unit)} 바꾼다 (${p.rule}).`,
         rule: { type: 'threshold', param: p.id, value },
         evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `PB ${votes.length}명 중 ${count}명이 '${dir > 0 ? '더 높게(덜 민감하게)' : '더 낮게(더 민감하게)'}'${given.length ? `, 제시값 중앙값 ${median(given)}${p.unit}` : ''} · 근거구분: ${p.basis}`, feedbackIds: list.map((f) => f.id) },
       });
@@ -463,7 +470,7 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
         layer: 'company', fingerprint: `conflict:${id}:${opt}`, category: '충돌 해소',
         text: `${c.title}: ${c.options[opt]} (${id}).`,
         rule: { type: 'conflictPriority', conflict: id, option: opt },
-        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `PB ${latest.size}명 중 ${count}명이 선택`, feedbackIds: list.map((f) => f.id) },
+        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `PB ${latest.size}명 중 ${count}명이 '${c.options[opt]}'를 선택`, feedbackIds: list.map((f) => f.id) },
       });
     }
   }
@@ -500,7 +507,7 @@ function deriveMarketViews({ feedback, mName, thresholds, out }) {
             layer: 'company', fingerprint: `market:${marketId}:${tag}:${dir}`, category: '시장 판단',
             text: `${mName(marketId)}: '${label}' 자산을 새봄의 판단보다 ${dir > 0 ? '유리하게' : '불리하게'} 봅니다.`,
             rule: { type: 'marketView', when, tilts: { [tag]: dir * 0.5 } },
-            evidence: { ...evidence, summary: `PB ${n}명 중 ${count}명이 ${dir > 0 ? '더 유리' : '더 불리'}` },
+            evidence: { ...evidence, summary: `PB ${n}명 중 ${count}명이 '${label}' 자산을 AI PB보다 ${dir > 0 ? '유리하게' : '불리하게'} 봄` },
           });
         }
       }
@@ -604,4 +611,43 @@ export function listCandidates(db, { status, layer, pbId } = {}) {
   return db.prepare(sql).all(...args).map((r) => ({
     id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
   }));
+}
+
+// 단순 거절·방향 불일치: 같은 안건에서 PB 여러 명이 제안을 부적합으로 봤지만 대안이 모이지 않은 경우.
+// 대안이 모인 경우는 제안 형태 후보(actionPreference)가 따로 만든다.
+const REJECT_RE = /별로|아닌 ?것 ?같|아니다|아님|안 ?맞|못 ?쓰|쓸 ?수 ?없|이상하|틀렸|말이 ?안|비추|의미 ?없|필요 ?없|과하다|부담|엉뚱|글쎄|에바|아니요/;
+export function deriveRejectionCandidates({ feedback, caseTitle = (id) => id, minPbs = 2 }) {
+  const byCase = new Map();
+  for (const f of feedback) {
+    if (!byCase.has(f.caseId)) byCase.set(f.caseId, new Map());
+    byCase.get(f.caseId).set(f.pbId, f);
+  }
+  const out = [];
+  for (const [caseId, m] of byCase) {
+    const latest = [...m.values()];
+    const avgOf = (f) => {
+      const v = Object.values(f.scores || {}).filter((x) => Number.isFinite(x));
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+    };
+    const rejecters = latest.filter((f) => {
+      const a = avgOf(f);
+      return (a != null && a <= 2.5) || (REJECT_RE.test(f.comment || '') && f.preferredAction !== f.baselineAction) || (a != null && a <= 3 && REJECT_RE.test(f.comment || ''));
+    });
+    if (rejecters.length < minPbs || rejecters.length / latest.length < 0.5) continue;
+    const alt = {};
+    for (const f of rejecters) if (f.preferredAction !== f.baselineAction) alt[f.preferredAction] = (alt[f.preferredAction] || 0) + 1;
+    const top = Object.entries(alt).sort((a, b) => b[1] - a[1])[0];
+    if (top && top[1] / rejecters.length >= 0.6 && top[1] >= minPbs) continue;
+    const altText = Object.entries(alt).map(([a, n]) => `'${ACTIONS[a] || a}' ${n}명`).join(', ');
+    out.push({
+      layer: 'company', pbId: null, fingerprint: `reject:${caseId}`, category: '제안 재검토', rule: null, source: 'stat',
+      text: `${caseId} 안건의 AI 제안을 다시 설계한다. PB ${latest.length}명 중 ${rejecters.length}명이 제안이 맞지 않다고 평가했지만, 대신할 제안은 의견이 모이지 않았다.`,
+      evidence: {
+        scenario: caseId, pbs: rejecters.map((f) => f.pbName), n: rejecters.length,
+        summary: `${caseTitle(caseId)}: PB ${latest.length}명 중 ${rejecters.length}명이 제안이 맞지 않다고 평가${altText ? `, 대신 고른 제안은 ${altText}` : ', 대신할 제안은 고르지 않음'}`,
+        quotes: rejecters.slice(0, 3).map((f) => `${f.pbName}: ${(f.comment || '').slice(0, 70)}`), feedbackIds: rejecters.map((f) => f.id),
+      },
+    });
+  }
+  return out;
 }

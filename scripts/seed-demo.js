@@ -117,12 +117,62 @@ const CASE_PLANS = [
     ['샘플C', '바로 전문가로 넘기기보다 고객이 원하는 게 뭔지 먼저 묻자. 상품 보류까지 할 일은 아니다.', 'question', 'right', 'next', 'judge', {}, {}, ['hold:products']],
     ['샘플D', '연결은 맞는데 일정은 PB가 확인해서 잡으면 된다.', 'referral', 'right', 'week', 'confirm', {}],
   ] },
+  // 다양한 피드백: 방향 전환, 단순 거절, 의견 충돌, 기존 방침과 어긋나는 요구, 짧은 동의.
+  { id: 'A03-1', rows: [
+    ['샘플A', '본인 자금 옮긴 걸 수도 있는데 바로 전화하면 실례임. 며칠 지켜보자.', 'no_action', 'noise', 'none', 'judge', {}, {}, [], [3, 2, 3, 3]],
+    ['샘플B', '평소 60배면 출처 확인은 필수. 오늘 연락하는 게 맞다.', 'question', 'right', 'now', 'confirm', {}, {}, [], [4, 4, 3, 4]],
+    ['샘플C', '별로.', 'no_action', 'noise', 'none', 'auto', {}, {}, [], [2, 2, 2, 3]],
+    ['샘플D', '금액이 너무 튐. 상담보다 이상거래 점검을 먼저 걸어야 함', 'alert', 'right', 'now', 'judge', {}, {}, [], [3, 2, 3, 2]],
+    ['샘플E', '물어보는 건 맞는데 "어디서 난 돈이냐"처럼 들리면 안 됨. 질문 문구 다듬어야.', 'question', 'right', 'week', 'confirm', {}, {}, [], [4, 3, 3, 4]],
+  ] },
+  { id: 'C07-1', rows: [
+    ['샘플A', '불안한 고객한테 질문부터 던지면 더 불안해함. 공감하고 변동성 설명이 먼저.', 'coaching', 'right', 'now', 'judge', {}, {}, [], [4, 2, 3, 4]],
+    ['샘플B', '코칭이 맞다. 상품 얘기는 꺼내지 말 것.', 'coaching', 'right', 'now', 'judge', {}, {}, [], [4, 2, 3, 4]],
+    ['샘플C', '방향이 틀렸음. 이 고객은 정보가 아니라 안심이 필요함', 'coaching', 'late', 'now', 'judge', {}, {}, [], [3, 2, 3, 3]],
+    ['샘플D', '질문 내용은 괜찮은데 순서가 거꾸로. 먼저 진정시키고 그다음에 물어봐야', 'coaching', 'right', 'week', 'judge', {}, {}, [], [4, 3, 3, 4]],
+    ['샘플E', '그냥 두는 게 낫다. 연락 자체가 자극이 될 수 있음', 'hold', 'noise', 'none', 'judge', {}, {}, [], [3, 2, 3, 3]],
+  ] },
+  { id: 'K05-1', rows: [
+    ['샘플A', '별로', 'briefing', 'right', 'week', 'judge', {}, {}, [], [2, 2, 2, 2]],
+    ['샘플B', '고객 가르치려는 톤. 현장에서 이렇게 말 못 함', 'question', 'right', 'week', 'judge', {}, {}, [], [2, 1, 2, 3]],
+    ['샘플C', '방산주 비중부터 보고 얘기해야지, 바로 코칭은 과하다', 'rebalance', 'right', 'week', 'confirm', {}, {}, [], [2, 2, 2, 2]],
+    ['샘플D', '글쎄… 굳이?', 'no_action', 'noise', 'none', 'auto', {}, {}, [], [2, 2, 3, 3]],
+  ] },
+  { id: 'L10-1', rows: [
+    ['샘플A', '고객이 원하는 종목이니 분석 정도는 해 드리자. 내부통제 보고까지는 과함', 'briefing', 'right', 'week', 'confirm', {}, {}, [], [3, 2, 3, 2]],
+    ['샘플B', '리딩방 종목도 같이 봐 주는 게 서비스다. 점검으로 바로 가면 고객이 떠난다', 'briefing', 'right', 'week', 'confirm', {}, {}, [], [3, 2, 3, 2]],
+    ['샘플C', '내부통제 점검이 맞음. 수익 보장은 무조건 사기 의심 대상', 'alert', 'right', 'now', 'judge', {}, {}, [], [5, 5, 4, 5]],
+    ['샘플D', '브리핑으로 충분하다고 봄. 위험만 잘 설명하면 됨', 'briefing', 'right', 'week', 'confirm', {}, {}, [], [3, 3, 3, 3]],
+  ] },
+  { id: 'E02-1', rows: [
+    ['샘플A', '금리 국면이 바뀌면 오늘 바로 알려야 한다. 채권 보유 고객은 특히.', 'briefing', 'late', 'now', 'confirm', {}, {}, [], [4, 4, 4, 4]],
+    ['샘플B', '이번 주 안이면 늦음. 당일 연락.', 'briefing', 'late', 'now', 'confirm', {}, {}, [], [4, 3, 4, 4]],
+    ['샘플C', '오늘 바로가 맞다고 봄', 'briefing', 'late', 'now', 'auto', {}, {}, [], [4, 4, 4, 4]],
+    ['샘플D', '급하게 연락할 일 아님. 다음 정기 상담 때 설명해도 충분', 'briefing', 'noise', 'next', 'confirm', {}, {}, [], [3, 3, 4, 4]],
+  ] },
+  { id: 'H02-1', rows: [
+    ['샘플A', '일정 등록보다 연금 수령 방식(일시금/연금) 의사부터 물어봐야 함', 'question', 'right', 'week', 'confirm', {}, {}, [], [4, 2, 3, 4]],
+    ['샘플B', '수령 방식이 정해져야 일정을 잡지. 질문이 먼저.', 'question', 'right', 'week', 'confirm', {}, {}, [], [4, 2, 3, 4]],
+    ['샘플C', '일정 등록 적절. 무난함', 'schedule', 'right', 'week', 'confirm', {}, {}, [], [4, 4, 4, 4]],
+    ['샘플D', '세금 차이가 크니 수령 방식 질문이 우선. 5개월이면 시간은 충분', 'question', 'right', 'next', 'confirm', {}, {}, [], [4, 3, 3, 4]],
+  ] },
+  { id: 'C01-1', rows: [
+    ['샘플A', '48%면 줄이자는 건 맞음. 분할로.', 'rebalance', 'right', 'week', 'confirm', {}, {}, [], [4, 4, 4, 4]],
+    ['샘플B', '공격투자형인데 굳이 줄이라고 할 필요 없음. 고객 성향 존중해야', 'no_action', 'noise', 'none', 'judge', {}, {}, [], [3, 2, 3, 3]],
+    ['샘플C', '별로임. 종목 분석 없이 비중만 말하니 설득력이 없다', 'rebalance', 'right', 'week', 'confirm', {}, {}, [], [2, 3, 2, 3]],
+    ['샘플E', '줄이는 것보다 같은 업종 ETF로 일부 옮기는 게 현실적', 'rebalance', 'right', 'week', 'confirm', {}, {}, [], [4, 3, 3, 4]],
+  ] },
+  { id: 'G03-1', rows: [
+    ['샘플A', 'ㅇㅇ 세무 연결 맞음', 'referral', 'right', 'week', 'confirm', {}, {}, [], [5, 5, 4, 5]],
+    ['샘플B', '동의', 'referral', 'right', 'week', 'confirm', {}, {}, [], [4, 5, 4, 5]],
+    ['샘플C', '연결만 하지 말고 분리과세 상품도 같이 제안해야 실익이 있음', 'recommend', 'right', 'week', 'confirm', {}, {}, [], [4, 3, 3, 4]],
+  ] },
 ];
 for (const plan of CASE_PLANS) {
-  for (const [name, comment, preferredAction, triggerView, timing, execution, thresholdViews, conflictChoice = {}, rejected = []] of plan.rows) {
+  for (const [name, comment, preferredAction, triggerView, timing, execution, thresholdViews, conflictChoice = {}, rejected = [], sc] of plan.rows) {
     tokens[name] ||= await login(name, '샘플지점');
     const ses = await call(tokens[name], '/api/sessions', { caseId: plan.id });
-    const scores = { client: 4, fit: 3, product: 3, risk: 4 };
+    const scores = sc ? { client: sc[0], fit: sc[1], product: sc[2], risk: sc[3] } : { client: 4, fit: 3, product: 3, risk: 4 };
     if (ses.case.hasMarket) scores.market = 4;
     await call(tokens[name], `/api/sessions/${ses.id}/submit`, { scores, triggerView, timing, execution, thresholdViews, conflictChoice, rejected, preferredAction, activityDelta: 0, boldnessDelta: 0, comment });
   }
