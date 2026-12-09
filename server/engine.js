@@ -366,7 +366,7 @@ export function reasonFor(p, ctx) {
   const posTags = p.tags.filter((t) => (market.tilts?.[t] || 0) >= 0.5);
   if (posTags.length) bits.push('현재 시장 판단과 방향이 맞음');
   if (interestBonus(p, client)) bits.push('고객이 직접 관심을 보인 상품');
-  if (p.tags.some((t) => (client.prefs?.[t] || 0) > 0)) bits.push('고객 성향과 맞음');
+  if (p.tags.some((t) => (client.prefs?.[t] || 0) > 0)) bits.push('고객 투자성향과 맞음');
   if (p.risk >= 5) bits.push('원금 변동이 작음');
   if (!bits.length) bits.push(p.desc);
   return `${p.desc}. ${bits.join(', ')}.`;
@@ -464,7 +464,8 @@ function buildItems(action, ctx, citeOut) {
   const picks = pickProducts(ctx, count, notEls);
   const list = [...forced, ...picks.filter((p) => !forced.includes(p))].slice(0, Math.max(count, forced.length));
   const weights = splitWeights(list.length, traits.boldness);
-  const base = analysis.maturity ? `${analysis.maturity.title} 자금의` : analysis.cashWeight ? '현금성 비중의' : '신규 투자 가능액의';
+  const matTitle = analysis.maturity ? (/(?:자금|잔금)$/.test(analysis.maturity.title) ? analysis.maturity.title : `${analysis.maturity.title} 자금`) : '';
+  const base = analysis.maturity ? `${matTitle}의` : analysis.cashWeight ? '현금성 비중의' : '신규 투자 가능액의';
   const size = traits.boldness >= 65 ? 1 : traits.boldness <= 35 ? 0.5 : 0.75;
   list.forEach((p, i) => items.push(toItem(p, 'buy', `${base} 약 ${Math.max(5, round5(weights[i] * size))}%`, reasonFor(p, ctx))));
   return items;
@@ -524,12 +525,15 @@ function headlineFor(action, ctx) {
   if (action === 'no_action') return '이번에는 움직이지 않고 지켜보겠습니다';
   if (action === 'briefing') return client.riskGrade ? '매매 권유 없이 시장 상황을 설명하겠습니다' : '상품보다 고객을 먼저 파악하겠습니다';
   if (action === 'rebalance') {
-    if (analysis.fenceEvent) return `${analysis.fenceEvent.title} 자금부터 안전하게 옮기겠습니다`;
+    if (analysis.fenceEvent) {
+      const ft = analysis.fenceEvent.title || '';
+      return `${/(?:자금|잔금)$/.test(ft) ? ft : `${ft} 자금`}부터 안전하게 옮기겠습니다`;
+    }
     if (analysis.concentrated[0]) return `${analysis.concentrated[0].name} 집중을 줄이겠습니다`;
     return '포트폴리오 비중을 다시 맞추겠습니다';
   }
   if (action === 'new_product') return analysis.maturity ? `${analysis.maturity.title}의 일부에만 구조화상품을 안내하겠습니다` : '신규 구조화상품을 안내하겠습니다';
-  return analysis.maturity ? `${analysis.maturity.title} 자금의 운용처를 제안하겠습니다` : '지금 시장에 맞는 상품을 제안하겠습니다';
+  return analysis.maturity ? `${/(?:자금|잔금)$/.test(analysis.maturity.title) ? analysis.maturity.title : `${analysis.maturity.title} 자금`}의 운용처를 제안하겠습니다` : '지금 시장에 맞는 상품을 제안하겠습니다';
 }
 
 function rationaleFor(action, ctx) {

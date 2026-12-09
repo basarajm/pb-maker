@@ -174,7 +174,7 @@
   {
     "id": "C07-1", "category": "C", "ruleIds": ["C-07"], "nature": "combined", "detector": "suitability", "featured": true,
     "title": "\"요즘 주가 보니 잠이 안 온다\"는 안정형 고객",
-    "trigger": "위험 회피 발언이 나왔고 성향보다 위험한 자산을 많이 보유",
+    "trigger": "위험 회피 발언이 나왔고 투자성향보다 위험한 자산을 많이 보유",
     "clientId": "c03",
     "overlay": { "notes": [{ "date": "어제", "text": "\"요즘 주가 보니 잠이 안 와요. 이러다 생활비까지 줄어드는 거 아닌가 싶어요.\"" }] },
     "situation": ["안정추구형 (4등급)", "위험등급 2~3 자산 35%", "상담: 위험 회피 발언"],

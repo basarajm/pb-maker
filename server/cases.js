@@ -456,7 +456,7 @@ D.loss_review = (k, r) => {
     r.rationale = [`${h.name} 평가손익 ${pct(h.currentReturn)}로 손실 점검 기준(${k.T('P26')}%)을 넘었습니다.`, f.statement ? `고객 발언: "${f.statement}"` : '최초 투자 근거와 현재 상황을 비교할 자료가 필요합니다.'];
   }
   if (need) {
-    r.holds.push(HOLD('no-add', `${need.when} ${need.title}(${need.amount})이 미확보라 추가 매수는 권하지 않음`));
+    r.holds.push(HOLD('no-add', `${need.when} ${need.title} 자금(${need.amount})이 확보되지 않아 추가 매수는 권하지 않음`));
     r.rationale.push(`${need.title} 자금이 먼저입니다.`);
   }
   r.todos = [TODO('review', '상담 후 1개월', '투자 가설 재점검')];
@@ -515,7 +515,7 @@ D.suitability = (k, r) => {
   const risky = k.holdings.filter((h) => h.risk && h.risk <= 3);
   const share = risky.reduce((s, h) => s + h.weight, 0);
   r.type = 'question';
-  r.headline = '위험을 피하고 싶다고 하셔서 성향과 보유 구성을 다시 맞춰 보겠습니다';
+  r.headline = '위험을 피하고 싶다고 하셔서 투자성향과 보유 구성을 다시 맞춰 보겠습니다';
   r.table = { title: `고위험(1~3등급) 보유 ${share}%, 고객 성향 ${client.riskLabel}`, columns: ['상품', '위험등급', '비중', '평가손익'], rows: risky.map((h) => [h.name, `${h.risk}등급`, `${h.weight}%`, pct(h.currentReturn)]) };
   r.questions = [Q('tolerance', '지금 어느 정도 손실이면 잠을 못 이루실지'), Q('change', '투자 목적이나 기간이 바뀌었는지')];
   r.todos = [TODO('kyc', '상담 당일', '투자성향 재진단 (KYC 시스템 갱신)'), TODO('sim', '재진단 후', '자산배분 조정 시뮬레이션 제시')];
@@ -523,7 +523,7 @@ D.suitability = (k, r) => {
   r.rationale = [f.statement ? `최근 상담에서 "${f.statement}"라고 하셨습니다.` : '위험 회피 발언이 있었습니다.', `${client.riskLabel}인데 위험등급 1~3 자산이 ${share}%입니다 (C-07).`];
   r.executor = 'PB: 재진단·상담 / KYC시스템: 성향 갱신';
   r.mode = 'judge';
-  r.script = `${nm}, 요즘 시장 때문에 마음이 편치 않으시다고 하셔서요. 지금 갖고 계신 것 중 흔들림이 큰 상품이 어느 정도인지 보여드리고, 성향도 다시 여쭙고 싶습니다.`;
+  r.script = `${nm}, 요즘 시장 때문에 마음이 편치 않으시다고 하셔서요. 지금 갖고 계신 것 중 흔들림이 큰 상품이 어느 정도인지 보여드리고, 투자성향도 다시 여쭙고 싶습니다.`;
   return r;
 };
 

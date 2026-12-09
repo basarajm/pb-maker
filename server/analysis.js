@@ -114,13 +114,22 @@ const legacyInfo = (id) => {
   return { id, legacy: true, title: id, marketId, clientId };
 };
 
-// 단위 뒤 조사 '로/으로': 받침이 없거나 ㄹ 받침이면 '로'. %·%p 같은 기호는 '퍼센트'로 읽어 '로'.
+// 단위·문구 뒤 조사 '로/으로': 닫는 따옴표·괄호를 빼고 마지막 한글 음절로 판별. 받침이 없거나 ㄹ 받침·기호면 '로'.
 const josaRo = (unit) => {
-  const code = String(unit).at(-1)?.charCodeAt(0) - 0xac00;
+  const s = String(unit).replace(/['"”’)\]]+$/g, '').trim();
+  const code = s.at(-1)?.charCodeAt(0) - 0xac00;
   if (!(code >= 0 && code < 11172)) return '로';
   const jong = code % 28;
   return jong === 0 || jong === 8 ? '로' : '으로';
 };
+const friendlyAction = (code) => (code === 'no_action' ? '연락 안 함(보류)' : ACTIONS[code] || code);
+export const paramLabel = (label = '') => (/기준/.test(label) ? label : `${label} 기준`);
+// 기준값이 음수(예: 종목 평가손실 -20%)이면 수치를 높이는 것(-20% → -15%)이 더 앞당겨(손실폭 축소) 알리는 방향이다.
+export function thresholdDirLabel(dir, currentVal) {
+  if (!dir) return '현재 기준 유지';
+  if (currentVal < 0) return dir > 0 ? '더 앞당김(손실폭 축소)' : '더 완화(손실폭 확대)';
+  return dir > 0 ? '더 높게(덜 민감하게)' : '더 낮게(더 민감하게)';
+}
 export function deriveCandidates({ feedback, markets, clients, products, thresholds = THRESHOLDS, caseInfo = legacyInfo, params = [], conflictNow = (id) => CONFLICTS[id]?.default }) {
   const out = [];
   const mName = (id) => markets.find((m) => m.id === id)?.name || id;
@@ -139,11 +148,12 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
 
     const baselineAction = list[list.length - 1].baselineAction;
     if (s.consensus >= thresholds.consensus && s.topAction !== baselineAction) {
+      const topCnt = s.actionDist[s.topAction] || 0;
       out.push({
         layer: 'company', fingerprint: `action:${key}:${s.topAction}`, category: '활동 유형',
-        text: `${scenarioLabel} 상황의 기본 활동은 '${ACTIONS[baselineAction]}'이 아니라 '${ACTIONS[s.topAction]}'으로 한다.`,
+        text: `${scenarioLabel} 상황의 기본 활동은 '${friendlyAction(baselineAction)}'이 아니라 '${friendlyAction(s.topAction)}'으로 한다.`,
         rule: { type: 'actionPreference', when, action: s.topAction },
-        evidence: { ...baseEvidence, summary: `PB ${pbs.size}명 중 ${Math.round(s.consensus * 100)}%가 '${ACTIONS[s.topAction]}'을 선택` },
+        evidence: { ...baseEvidence, summary: `평가 ${s.n}건(PB ${pbs.size}명) 중 ${topCnt}건(${Math.round(s.consensus * 100)}%)이 '${friendlyAction(s.topAction)}'을 선택 (AI 기본: '${friendlyAction(baselineAction)}')` },
       });
     }
     for (const [id, count] of Object.entries(s.removed)) {
@@ -152,22 +162,25 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
           layer: 'company', fingerprint: `ban:${key}:${id}`, category: '상품 제외',
           text: `${scenarioLabel} 상황에서는 ${pName(id)}을 제안하지 않는다.`,
           rule: { type: 'productBan', when, productId: id },
-          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${count}건이 ${pName(id)}을(를) 제안에서 빼야 한다고 평가` },
+          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${count}건(${Math.round((count / s.n) * 100)}%)이 ${pName(id)}을(를) 제안에서 빼야 한다고 평가` },
         });
       }
     }
     for (const [dim, label, up, down] of [['activity', '활동 적극성', '높여', '낮춰'], ['boldness', '투자 과감성', '높여', '낮춰']]) {
       const key2 = `${dim}Delta`;
       const signs = list.map((f) => Math.sign(f[key2]));
-      const pos = signs.filter((x) => x > 0).length / s.n;
-      const neg = signs.filter((x) => x < 0).length / s.n;
+      const posN = signs.filter((x) => x > 0).length;
+      const negN = signs.filter((x) => x < 0).length;
+      const pos = posN / s.n;
+      const neg = negN / s.n;
       if (pos >= thresholds.consensus || neg >= thresholds.consensus) {
         const dir = pos >= thresholds.consensus ? 1 : -1;
+        const cnt = dir > 0 ? posN : negN;
         out.push({
           layer: 'company', fingerprint: `trait:${key}:${dim}:${dir}`, category: '제안 강도',
           text: `${scenarioLabel} 상황에서는 ${label}을 기본보다 ${dir > 0 ? up : down} 제안한다.`,
           rule: { type: 'traitShift', when, [dim]: dir * 15 },
-          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${Math.round(Math.max(pos, neg) * 100)}%가 ${label}을 ${dir > 0 ? '높이' : '낮추'}는 쪽으로 조정 요청` },
+          evidence: { ...baseEvidence, summary: `평가 ${s.n}건 중 ${cnt}건(${Math.round((cnt / s.n) * 100)}%)이 ${label}을 ${dir > 0 ? '높이' : '낮추'}는 쪽으로 조정 요청` },
         });
       }
     }
@@ -178,7 +191,7 @@ export function deriveCandidates({ feedback, markets, clients, products, thresho
         if (f.preferredAction !== s.topAction) {
           out.push({
             layer: 'pb', pbId: f.pbId, fingerprint: `dissent:${f.pbId}:${key}`, category: '활동 스타일',
-            text: `${scenarioLabel} 상황에서 다수 의견('${ACTIONS[s.topAction]}')과 달리 '${ACTIONS[f.preferredAction]}'을 선호한다.${f.comment ? ` 근거: ${f.comment.slice(0, 80)}` : ''}`,
+            text: `${scenarioLabel} 상황에서 다수 의견('${friendlyAction(s.topAction)}')과 달리 '${friendlyAction(f.preferredAction)}'을 선호한다.${f.comment ? ` 근거: ${f.comment.slice(0, 80)}` : ''}`,
             rule: null,
             evidence: { scenario: key, summary: `합의율 ${Math.round(s.consensus * 100)}%에서 이견`, feedbackIds: [f.id] },
           });
@@ -379,22 +392,24 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
     const base = { scenario: key, pbs: [...new Set(list.map((f) => f.pbName))], n, feedbackIds: list.map((f) => f.id) };
     const share = (pred) => list.filter(pred).length / n;
     const rules = (info.ruleIds || []).join('·');
-    const noise = share((f) => f.triggerView === 'noise');
+    const noiseN = list.filter((f) => f.triggerView === 'noise').length;
+    const noise = noiseN / n;
     if (noise >= thresholds.consensus) {
       out.push({
         layer: 'company', fingerprint: `trigger:${key}:noise`, category: '발동 조건',
         text: `'${info.title}' 같은 상황은 PB에게 알리지 않는다 (${rules}).`,
         rule: { type: 'actionPreference', when: { case: key }, action: 'no_action' },
-        evidence: { ...base, summary: `${Math.round(noise * 100)}%가 '알릴 필요 없음'` },
+        evidence: { ...base, summary: `평가 ${n}건 중 ${noiseN}건(${Math.round(noise * 100)}%)이 '알릴 필요 없음'으로 평가` },
       });
     }
-    const late = share((f) => f.triggerView === 'late');
+    const lateN = list.filter((f) => f.triggerView === 'late').length;
+    const late = lateN / n;
     if (late >= thresholds.consensus) {
       out.push({
         layer: 'company', fingerprint: `trigger:${key}:late`, category: '발동 조건',
         text: `'${info.title}' 같은 상황은 지금보다 일찍 PB에게 알린다 (${rules} 기준값 재검토).`,
         rule: null,
-        evidence: { ...base, summary: `${Math.round(late * 100)}%가 '더 일찍 알렸어야 함'` },
+        evidence: { ...base, summary: `평가 ${n}건 중 ${lateN}건(${Math.round(late * 100)}%)이 '더 일찍 알렸어야 함'으로 평가` },
       });
     }
     const timing = Object.entries(summarizeScenario(list).timing).sort((a, b) => b[1] - a[1])[0];
@@ -404,7 +419,7 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
         layer: 'company', fingerprint: `timing:${key}:${timing[0]}`, category: '연락 시점',
         text: `'${info.title}' 같은 상황의 연락 시점은 '${TIMINGS[timing[0]]}'로 한다.`,
         rule: { type: 'timing', when: { case: key }, timing: timing[0] },
-        evidence: { ...base, summary: `${Math.round((timing[1] / n) * 100)}%가 '${TIMINGS[timing[0]]}' 선택 (새봄: ${TIMINGS[baseTiming]})` },
+        evidence: { ...base, summary: `평가 ${n}건 중 ${timing[1]}건(${Math.round((timing[1] / n) * 100)}%)이 '${TIMINGS[timing[0]]}' 선택 (AI 기본: '${TIMINGS[baseTiming]}')` },
       });
     }
     const rejected = {};
@@ -430,7 +445,7 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
     if (top && top[1] / list.length >= thresholds.consensus && top[0] !== baseMode) {
       out.push({
         layer: 'company', fingerprint: `execution:${detector}:${top[0]}`, category: '처리 방식',
-        text: `${DETECTOR_LABELS[detector] || detector} 안건은 '${EXECUTION_MODES[top[0]]}'로 처리한다.`,
+        text: `${DETECTOR_LABELS[detector] || detector} 안건은 '${EXECUTION_MODES[top[0]]}'${josaRo(EXECUTION_MODES[top[0]])} 처리한다.`,
         rule: { type: 'execution', when: { detector }, mode: top[0] },
         evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `평가 ${list.length}건 중 ${top[1]}건(${Math.round((top[1] / list.length) * 100)}%)이 '${EXECUTION_MODES[top[0]]}' 처리를 선택`, feedbackIds: list.map((f) => f.id) },
       });
@@ -451,9 +466,9 @@ function deriveCaseSignals({ bySc, feedback, caseInfo, params, conflictNow, thre
       if (value === p.current) continue;
       out.push({
         layer: 'company', fingerprint: `threshold:${p.id}:${value}`, category: '기준값',
-        text: `${p.label.endsWith('기준') ? p.label : `${p.label} 기준`}을 ${p.current}${p.unit}에서 ${value}${p.unit}${josaRo(p.unit)} 바꾼다 (${p.rule}).`,
+        text: `${paramLabel(p.label)}을 ${p.current}${p.unit}에서 ${value}${p.unit}${josaRo(p.unit)} 바꾼다 (${p.rule}).`,
         rule: { type: 'threshold', param: p.id, value },
-        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `PB ${votes.length}명 중 ${count}명이 '${dir > 0 ? '더 높게(덜 민감하게)' : '더 낮게(더 민감하게)'}'${given.length ? `, 제시값 중앙값 ${median(given)}${p.unit}` : ''} · 근거구분: ${p.basis}`, feedbackIds: list.map((f) => f.id) },
+        evidence: { pbs: [...new Set(list.map((f) => f.pbName))], n: list.length, summary: `PB ${votes.length}명 중 ${count}명(${Math.round((count / votes.length) * 100)}%)이 '${thresholdDirLabel(dir, p.current)}'${given.length ? `, 제시값 중앙값 ${median(given)}${p.unit}` : ''} · 근거구분: ${p.basis}`, feedbackIds: list.map((f) => f.id) },
       });
     }
   }
@@ -533,7 +548,7 @@ function deriveSplitLeans({ bySc, thresholds, out }) {
     if (count >= thresholds.minSessions && count / list.length >= thresholds.leanShare) {
       out.push({
         layer: 'pb', pbId, fingerprint: `lean:${pbId}:${action}`, category: '활동 스타일',
-        text: `의견이 갈리는 안건에서는 '${ACTIONS[action]}'을 택하는 편이다.`,
+        text: `의견이 갈리는 안건에서는 '${friendlyAction(action)}'을 택하는 편이다.`,
         rule: null,
         evidence: { summary: `의견이 갈린 안건 ${list.length}건 중 ${count}건`, feedbackIds: list.map((f) => f.id) },
       });
@@ -609,7 +624,7 @@ export function listCandidates(db, { status, layer, pbId } = {}) {
   if (pbId != null) { conds.push('pb_id=?'); args.push(pbId); }
   const sql = `SELECT c.*, p.name AS pb_name FROM candidates c LEFT JOIN pbs p ON p.id=c.pb_id ${conds.length ? 'WHERE ' + conds.join(' AND ') : ''} ORDER BY c.id DESC`;
   return db.prepare(sql).all(...args).map((r) => ({
-    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
+    id: r.id, layer: r.layer, pbId: r.pb_id, pbName: r.pb_name, fingerprint: r.fingerprint, category: r.category, text: r.text, rule: parse(r.rule), evidence: parse(r.evidence, {}), impact: parse(r.impact, {}), source: r.source || 'stat', status: r.status, decidedBy: r.decided_by, decidedAt: r.decided_at, appliedVersion: r.applied_version, createdAt: r.created_at,
   }));
 }
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/app.js';
-import { ruleText, term, preReviewChecks } from '../server/v2.js';
+import { ruleText, term, preReviewChecks, digestCandidate } from '../server/v2.js';
 import { judgeChange } from '../server/agent/replay.js';
 import { deriveRejectionCandidates } from '../server/analysis.js';
 
@@ -189,6 +189,16 @@ test('V2 관리자: 제안 개선 관리는 피드백 → 개선안 → 승인 �
   assert.ok(after.candidates.every((c) => 'before' in c));
   const th = after.candidates.find((c) => c.rule?.type === 'threshold');
   if (th) assert.match(th.before.text, /현재 /);
+  // 개선안 요약: 무엇에 대한 개선인지, 의견 분포, 같은 의견/다른 의견
+  const act = after.candidates.find((c) => c.rule?.type === 'actionPreference' && c.digest.proposed);
+  assert.ok(act, '제안 형태 개선안이 있어야 한다');
+  const g = act.digest;
+  assert.equal(g.item, '응대 방식');
+  assert.match(g.headline, /예수금 .* 응대 방식을 지금의 '.+'에서 '.+'(으)?로 바꾸자는 개선안입니다/);
+  assert.match(g.summary, /^(?:PB 3명 중 3명|평가 3건 중 3건)\(100%\)이 개선안과 같은 쪽/);
+  assert.equal(g.votes[0].proposed, true);
+  assert.equal(g.support.length + g.other.length, 3);
+  assert.ok(after.candidates.every((c) => c.digest && c.digest.headline));
   const r = await t.call(admin, `/api/candidates/${cand.id}/decide`, { decision: 'approve', text: `${cand.text} (관리자 수정)` });
   const done = await t.call(admin, '/api/v2/admin/pipeline');
   assert.equal(done.stages.review.approved, 1);
@@ -225,7 +235,7 @@ test('V2: 개선안을 승인하기 전·후 제안서를 비교하고, 안건 �
   assert.equal(pv.summary.target + pv.summary.side, pv.cases.length);
   for (const k of pv.cases) assert.ok(['improve', 'regress', 'mixed', 'neutral', 'unrated'].includes(k.verdict) && k.reason);
   const a01 = pv.cases.find((k) => k.id === 'A01-1');
-  assert.ok(['improve', 'mixed'].includes(a01?.verdict) && /PB 선호와 일치\(제안 형태/.test(a01.reason), `PB 3명이 원한 제안 형태로 바뀌면 일치로 평가: ${a01?.verdict} ${a01?.reason}`);
+  assert.ok(['improve', 'mixed'].includes(a01?.verdict) && /PB 선호와 일치\(응대 방식/.test(a01.reason), `PB 3명이 원한 응대 방식으로 바뀌면 일치로 평가: ${a01?.verdict} ${a01?.reason}`);
   const second = pv.cases.at(-1).id;
   assert.equal((await t.call(admin, `/api/v2/admin/candidates/${ruled.id}/preview?case=${encodeURIComponent(second)}`)).caseId, second);
   assert.equal((await t.raw(pb, `/api/v2/admin/candidates/${ruled.id}/preview`)).status, 403);
@@ -282,4 +292,78 @@ test('V2 재설계 요청: 다수 PB가 부적합 평가하고 대안이 갈리�
   assert.equal(deriveRejectionCandidates({ feedback: [f(1, 1, 'question', '별로'), f(2, 2, 'question', '별로'), f(3, 3, 'question', '별로')] }).length, 0);
   // 한 명만 부정적이면 만들지 않는다
   assert.equal(deriveRejectionCandidates({ feedback: [f(1, 1, 'question', '별로'), f(2, 2, 'coaching', '좋음', 5), f(3, 3, 'coaching', '좋음', 5)] }).length, 0);
+});
+
+test('V2 개선안 요약: 음수 기준값 민감도·재설계 대안 분산·PB 개인 이견·공통 의견 맥락을 정확히 설명한다', () => {
+  const caseInfo = { K05: { title: '방산주 질문', desc: '설명' }, C04: { title: '손실 점검', desc: '설명' }, M1: { title: '안건1', desc: '설명' } };
+  const paramTable = [
+    { id: 'P01', label: '예수금 기준금액', value: 1000, unit: '만원', rule: 'A-01', basis: '원문 공통' },
+    { id: 'P26', label: '종목 평가손실 기준', value: -20, unit: '%', rule: 'C-04', basis: '임시값' },
+  ];
+
+  // 1) 음수 기준값(-20% → -15%)은 더 높게(더 민감하게)이며 제시 수치 분포를 반영한다
+  const thFbs = [
+    { id: 1, pbId: 1, pbName: 'PB1', caseId: 'C04', thresholdViews: { P26: { dir: 1, value: -15 } }, scores: { fit: 3 }, comment: '빨리 알림' },
+    { id: 2, pbId: 2, pbName: 'PB2', caseId: 'C04', thresholdViews: { P26: { dir: 1, value: -10 } }, scores: { fit: 3 }, comment: '더 민감하게' },
+    { id: 3, pbId: 3, pbName: 'PB3', caseId: 'C04', thresholdViews: { P26: { dir: 0, value: null } }, scores: { fit: 4 }, comment: '유지' },
+  ];
+  const thDigest = digestCandidate(
+    { id: 10, layer: 'company', category: '기준값', rule: { type: 'threshold', param: 'P26', value: -15 }, feedbackIds: [1, 2, 3], evidence: {} },
+    { raw: new Map(thFbs.map((f) => [f.id, f])), caseInfo, paramTable },
+  );
+  assert.equal(thDigest.proposed, '더 앞당김(손실폭 축소)');
+  assert.match(thDigest.agreeNote, /-15%.*-10%|-10%.*-15%/);
+  assert.match(thDigest.conflictNote, /현재 기준 유지|차이가 있습니다/);
+  assert.equal(thDigest.support[0].detail, '제시값 -15%');
+
+  // 2) 재설계 요청은 전원 부적합이어도 대안이 분산되면 level='split'이며 대안별 분포를 보여 준다
+  const redoFbs = [
+    { id: 11, pbId: 1, pbName: 'A', caseId: 'K05', baselineAction: 'coaching', preferredAction: 'briefing', scores: { fit: 2 }, comment: '고객 가르치려는 톤이라 부담스럽다' },
+    { id: 12, pbId: 2, pbName: 'B', caseId: 'K05', baselineAction: 'coaching', preferredAction: 'question', scores: { fit: 2 }, comment: '비중부터 보고 얘기해야지 과함' },
+    { id: 13, pbId: 3, pbName: 'C', caseId: 'K05', baselineAction: 'coaching', preferredAction: 'coaching', scores: { fit: 5 }, comment: '고객 상황 설명이 적절함' },
+  ];
+  const redoDigest = digestCandidate(
+    { id: 11, layer: 'company', category: '제안 재검토', rule: null, feedbackIds: [11, 12], evidence: { scenario: 'K05', pbs: ['A', 'B'] } },
+    { raw: new Map(redoFbs.map((f) => [f.id, f])), caseInfo, paramTable },
+  );
+  assert.equal(redoDigest.level, 'split');
+  assert.equal(redoDigest.support.length, 2);
+  assert.equal(redoDigest.other.length, 1);
+  assert.ok(redoDigest.votes.some((v) => v.label.includes('정보 브리핑')));
+  assert.ok(redoDigest.votes.some((v) => v.label.includes('지금 제안 괜찮음')));
+  assert.match(redoDigest.reasonBrief.supportWhy, /설교형 톤|자산 대비 비중/);
+  assert.equal(redoDigest.ctaLabel, '재설계 대상으로 접수');
+
+  // 3) PB 취향(이견)은 회사 기준이 아닌 개인 취향으로 설명하며 동료 의견과 대조한다
+  const disFbs = [
+    { id: 21, pbId: 1, pbName: '김PB', caseId: 'M1', baselineAction: 'rebalance', preferredAction: 'rebalance', scores: { fit: 4 }, comment: '분할 매도가 맞음' },
+    { id: 22, pbId: 2, pbName: '이PB', caseId: 'M1', baselineAction: 'rebalance', preferredAction: 'rebalance', scores: { fit: 4 }, comment: '분할로 정리 동의' },
+    { id: 23, pbId: 3, pbName: '박PB', caseId: 'M1', baselineAction: 'rebalance', preferredAction: 'briefing', scores: { fit: 3 }, comment: '급락 직후라 분할 브리핑 먼저' },
+  ];
+  const disDigest = digestCandidate(
+    { id: 12, layer: 'pb', pbId: 3, pbName: '박PB', fingerprint: 'dissent:3:M1', category: '활동 스타일', rule: null, feedbackIds: [23], evidence: { scenario: 'M1' } },
+    { raw: new Map(disFbs.map((f) => [f.id, f])), caseInfo, paramTable },
+  );
+  assert.match(disDigest.headline, /개인 취향/);
+  assert.doesNotMatch(disDigest.headline, /회사 기준/);
+  assert.equal(disDigest.level, 'personal');
+  assert.equal(disDigest.scopeWide, false);
+  assert.equal(disDigest.support.length, 1);
+  assert.equal(disDigest.other.length, 2);
+  assert.equal(disDigest.reasonBrief.sharedPoint, '분할 매도·분할 이동');
+  assert.match(disDigest.conflictNote, /동료 PB/);
+
+  // 4) 공통 의견은 수정·보완 맥락과 현행 동의 맥락을 분리해 설명하며 실제 원칙이 cardTitle에 드러난다
+  const themeFbs = [
+    { id: 31, pbId: 1, pbName: 'A', caseId: 'M1', baselineAction: 'recommend', preferredAction: 'briefing', scores: { fit: 2 }, comment: '고령 고객 대면 설명 필수' },
+    { id: 32, pbId: 2, pbName: 'B', caseId: 'C04', baselineAction: 'recommend', preferredAction: 'recommend', scores: { fit: 5 }, comment: '고령 절차 고지 적절함' },
+  ];
+  const themeDigest = digestCandidate(
+    { id: 13, layer: 'company', fingerprint: 'theme:고령', category: '공통 의견', text: '고령 고객은 이해 여부를 재확인하는 절차를 더 둔다.', rule: null, feedbackIds: [31, 32], evidence: {} },
+    { raw: new Map(themeFbs.map((f) => [f.id, f])), caseInfo, paramTable },
+  );
+  assert.equal(themeDigest.support.length, 1);
+  assert.equal(themeDigest.other.length, 1);
+  assert.equal(themeDigest.cardTitle, '고령 고객은 이해 여부를 재확인하는 절차를 더 둔다');
+  assert.match(themeDigest.conflictNote, /동의하며 언급한 평가/);
 });

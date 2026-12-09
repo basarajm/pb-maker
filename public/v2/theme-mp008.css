@@ -125,12 +125,20 @@ html[data-theme="mp008"] .kb-toggle .badge { font-size: 16px; }
 html[data-theme="mp008"] .kb-sec.danger-t { color: #8C2F22; }
 html[data-theme="mp008"] .imp-cand { background: var(--card); border: 1px solid #DDE2D3; border-radius: 16px; }
 html[data-theme="mp008"] .imp-cand.pri-high, html[data-theme="mp008"] .imp-cand.pri-mid { border-left: 1px solid #DDE2D3; background: var(--card); }
-html[data-theme="mp008"] .ic-sec, html[data-theme="mp008"] .imp-cand > .acts { border-top-color: #E6E3D8; }
-html[data-theme="mp008"] .ic-sec > h4, html[data-theme="mp008"] .ic-head h3 { color: #2C3830; }
+html[data-theme="mp008"] .ic-grid, html[data-theme="mp008"] .ic-z4, html[data-theme="mp008"] .ic-z5, html[data-theme="mp008"] .ic-foot, html[data-theme="mp008"] .ic-col > .ic-zone + .ic-zone { border-top-color: #E6E3D8; }
+html[data-theme="mp008"] .ic-col.ic-to-be { border-left-color: #E6E3D8; }
+html[data-theme="mp008"] .ic-zone > h4, html[data-theme="mp008"] .ic-head h3 { color: #2C3830; }
+html[data-theme="mp008"] .ic-no { background: #47553C; color: #F6F4EF; }
 html[data-theme="mp008"] .ic-diff .was { background: #F1EEE6; }
 html[data-theme="mp008"] .ic-diff .now { background: #E3E8DA; color: #2C3830; }
 html[data-theme="mp008"] .ic-diff .now .textarea { border-color: #5F6A53; }
-html[data-theme="mp008"] .ic-case { background: #F3F1EA; }
+html[data-theme="mp008"] .ic-edit summary { color: var(--b-done); }
+html[data-theme="mp008"] .ic-case, html[data-theme="mp008"] .ic-ai-box, html[data-theme="mp008"] .ic-z5-ok, html[data-theme="mp008"] .ic-shared-client { background: #F3F1EA; }
+html[data-theme="mp008"] .ic-headline { background: #E3E8DA; color: #2C3830; }
+html[data-theme="mp008"] .ic-votes .bar { background: #ECE8DE; }
+html[data-theme="mp008"] .ic-votes .bar > span { background: var(--input); }
+html[data-theme="mp008"] .ic-votes li.pick .bar > span { background: #47553C; }
+html[data-theme="mp008"] .ic-fb .val { background: #EFECE3; color: #2C3830; }
 html[data-theme="mp008"] .ic-fb li { border-top-color: #E3DFD3; }
 html[data-theme="mp008"] .ic-fb .cmt { background: #FBFAF6; }
 html[data-theme="mp008"] .checks.ic-checks { background: none; border: 0; }
