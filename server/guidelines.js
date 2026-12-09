@@ -32,7 +32,7 @@ export function addVersion(db, { layer, pbId = null, items, changes, note, autho
   return latest(db, layer, pbId);
 }
 
-// 후보 상태는 항목이 현재 버전에 남아 있는지에 맞춘다. 복원과 삭제 모두 여기를 지난다.
+// 후보 상태와 에피소드 메모리는 항목이 현재 버전에 남아 있는지에 맞춘다. 복원과 삭제 모두 여기를 지난다.
 function syncCandidates(db, layer, pbId, items) {
   const ids = new Set(items.map((i) => i.id));
   const set = db.prepare('UPDATE candidates SET status=? WHERE id=?');
@@ -41,6 +41,26 @@ function syncCandidates(db, layer, pbId, items) {
       if (c.status !== 'approved') set.run('approved', c.id);
     } else if (c.status === 'approved') set.run('reverted', c.id);
   }
+  const setMem = db.prepare('UPDATE agent_memories SET active=? WHERE id=?');
+  for (const m of db.prepare('SELECT id, active, item_id FROM agent_memories WHERE layer=? AND pb_id IS ? AND item_id IS NOT NULL').all(layer, pbId)) {
+    const want = ids.has(m.item_id) ? 1 : 0;
+    if (m.active !== want) setMem.run(want, m.id);
+  }
+}
+
+export function suppressLesson(db, pbId, fingerprint, reason = '') {
+  if (!pbId || !fingerprint) return;
+  db.prepare(`INSERT OR REPLACE INTO suppressed_lessons (pb_id, fingerprint, reason, created_at) VALUES (?,?,?,?)`).run(pbId, fingerprint, reason, now());
+}
+
+export function unsuppressLesson(db, pbId, fingerprint) {
+  if (!pbId || !fingerprint) return;
+  db.prepare(`DELETE FROM suppressed_lessons WHERE pb_id=? AND fingerprint=?`).run(pbId, fingerprint);
+}
+
+export function suppressedSet(db, pbId) {
+  if (!pbId) return new Set();
+  return new Set(db.prepare('SELECT fingerprint FROM suppressed_lessons WHERE pb_id=?').all(pbId).map((r) => r.fingerprint));
 }
 
 // 항목 연결이 없던 시기에 승인한 후보를 승인 당시 버전의 변경 내역으로 잇는다.
@@ -76,7 +96,7 @@ function nextItemId(db, layer, pbId, prefix) {
   return `${prefix}-${String((nums.length ? Math.max(...nums) : 0) + 1).padStart(2, '0')}`;
 }
 
-export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, rule, note, author, evidence }) {
+export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, rule, note, author, evidence, fingerprint, auto = false }) {
   const cur = latest(db, layer, pbId);
   const items = cur ? [...cur.items] : [];
   const prefix = layer === 'company' ? 'G' : 'P';
@@ -84,6 +104,8 @@ export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, 
   if (op === 'add') {
     const item = { id: nextItemId(db, layer, pbId, prefix), category: category || '기타', text, layer };
     if (rule) item.rule = rule;
+    if (fingerprint) item.fingerprint = fingerprint;
+    if (auto) item.auto = true;
     items.push(item);
     changes.push({ op, id: item.id, text, evidence });
   } else if (op === 'edit') {
@@ -94,8 +116,10 @@ export function applyEdit(db, { layer, pbId = null, op, itemId, text, category, 
   } else if (op === 'delete') {
     const i = items.findIndex((x) => x.id === itemId);
     if (i < 0) throw new Error('해당 항목을 찾을 수 없습니다');
-    changes.push({ op, id: itemId, before: items[i].text });
+    const removed = items[i];
+    changes.push({ op, id: itemId, before: removed.text });
     items.splice(i, 1);
+    if (layer === 'pb' && pbId && removed.fingerprint) suppressLesson(db, pbId, removed.fingerprint, note || 'PB 직접 삭제');
   } else throw new Error('알 수 없는 변경 유형입니다');
   return addVersion(db, { layer, pbId, items, changes, note: note || '', author });
 }
@@ -123,6 +147,10 @@ export function rollback(db, { layer, pbId = null, version, author, reason, expe
   if (!diff.removed.length && !diff.restored.length && !diff.changed.length) throw new Error('현재 내용과 같아 되돌릴 것이 없습니다');
   const label = initial ? '초기 상태' : `v${version}`;
   const brief = ({ id, text, category }) => ({ id, text, category });
+  if (layer === 'pb' && pbId) {
+    for (const i of diff.removed) if (i.fingerprint) suppressLesson(db, pbId, i.fingerprint, `되돌림(${label}): ${reason}`);
+    for (const i of diff.restored) if (i.fingerprint) unsuppressLesson(db, pbId, i.fingerprint);
+  }
   return addVersion(db, {
     layer,
     pbId,
@@ -145,6 +173,7 @@ export function versionById(db, id) {
 
 const kindOf = (v) => {
   if (v.changes.some((c) => c.op === 'rollback')) return 'rollback';
+  if (v.changes.some((c) => c.evidence?.auto)) return 'auto';
   if (v.changes.some((c) => c.evidence)) return 'feedback';
   return v.author === '시스템' ? 'seed' : 'manual';
 };
@@ -180,7 +209,7 @@ export function initialRestore(db, pbId) {
 export function effectiveRules(db, pbId = null) {
   const company = latest(db, 'company')?.items || [];
   const pb = pbId ? latest(db, 'pb', pbId)?.items || [] : [];
-  const safePb = pb.filter((i) => !i.rule || ['traitBias', 'productPrefer', 'traitShift'].includes(i.rule.type));
+  const safePb = pb.filter((i) => !i.rule || ['traitBias', 'productPrefer', 'traitShift', 'proposalPatch'].includes(i.rule.type));
   return [...company, ...safePb];
 }
 

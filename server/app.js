@@ -5,10 +5,14 @@ import { fileURLToPath } from 'node:url';
 import { openDb, inTx, now, newToken, parse, hashPassword, verifyPassword, sameCode } from './db.js';
 import * as G from './guidelines.js';
 import { ACTIONS, ACTION_GROUPS, ACTION_HINTS, SCORE_ITEMS, TYPE_LABELS, RISK_LABELS, ASSET_VIEWS, buildProposal, interpretFeedback, mergeOverrides, composeReply, expressionFor, changed, enrichHoldings, blockedAdds, analyzeClient } from './engine.js';
-import { allFeedback, summarizeScenario, deriveCandidates, saveCandidates, listCandidates, reviewSummary, THRESHOLDS } from './analysis.js';
+import { allFeedback, summarizeScenario, deriveCandidates, deriveRejectionCandidates, saveCandidates, listCandidates, reviewSummary, THRESHOLDS } from './analysis.js';
 import { llmEnabled, polishProposal, interpretWithLlm } from './llm.js';
 import { buildCaseProposal, caseClients, components as proposalComponents, retype, CATEGORIES, NATURES, CONFLICTS, EXECUTION_MODES, TIMINGS, TRIGGER_VIEWS } from './cases.js';
 import { registerV2 } from './v2.js';
+import { retrieveMemories, saveMemory, recentAgentRuns } from './agent/memory.js';
+import { learnFromPbFeedback } from './agent/pb_learner.js';
+import { reflectCompanyFeedback } from './agent/reflector.js';
+import { simulateCandidate, computeMetrics } from './agent/replay.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const readJson = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, 'data', f), 'utf8'));
@@ -142,7 +146,8 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     const k = caseOf(caseId);
     const { market: m, client: c } = caseScene(k);
     const rules = G.effectiveRules(db);
-    const data = await polishProposal(draftFor(k, { rules }), { market: m, client: c, rules });
+    const memories = retrieveMemories(db, { layer: 'company', kase: k, market: m, client: c, limit: 4 });
+    const data = await polishProposal(draftFor(k, { rules }), { market: m, client: c, rules, memories });
     db.prepare('INSERT OR REPLACE INTO case_baselines (case_id, company_version, data) VALUES (?,?,?)').run(caseId, version, JSON.stringify(data));
     return data;
   }
@@ -306,27 +311,40 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     const k = caseOf(s.case_id);
     const { market: m, client: c } = caseScene(k);
     const rules = G.effectiveRules(db, s.pb_id);
+    const memories = retrieveMemories(db, { layer: 'both', pbId: s.pb_id, kase: k, market: m, client: c, limit: 5 });
     const before = parse(s.current);
     const history = db.prepare('SELECT role, text FROM messages WHERE session_id=? ORDER BY id').all(s.id);
 
-    const llm = await interpretWithLlm({ text, proposal: before, market: m, client: c, rules, products, history });
+    const llm = await interpretWithLlm({ text, proposal: before, market: m, client: c, rules, products, history, memories });
     const interp = llm?.interp || interpretFeedback(text, products);
     const overrides = mergeOverrides(parse(s.overrides, {}), interp);
     const bias = G.traitBias(rules);
     let after = before;
     if (changed(interp)) {
-      // 평가 제출로 변하는 성장치는 캐릭터 표시용이다. 제안에는 PB가 승인한 성향만 반영한다.
+      // 평가 제출로 변하는 성장치는 캐릭터 표시용이다. 제안에는 PB 취향으로 반영된 규칙만 쓴다.
       const draft = draftFor(k, { rules, traits: { activity: 50 + bias.activity, boldness: 50 + bias.boldness }, overrides });
-      after = await polishProposal(draft, { market: m, client: c, rules });
+      after = await polishProposal(draft, { market: m, client: c, rules, memories });
     }
     const live = parse(s.live_scores, {});
-    for (const [k, v] of Object.entries(interp.scoreDeltas)) live[k] = Math.max(0, Math.min(100, (live[k] ?? 60) + v));
-    const blocked = c ? blockedAdds(interp, { client: c, rules, products }) : [];
+    for (const [k2, v] of Object.entries(interp.scoreDeltas || {})) live[k2] = Math.max(0, Math.min(100, (live[k2] ?? 60) + v));
+    const blocked = [...(c ? blockedAdds(interp, { client: c, rules, products }) : []), ...(after.blockedPatches || [])].filter(Boolean);
     const reply = llm?.reply || composeReply(interp, before, after, products, { blocked });
     const expression = llm?.expression || expressionFor(interp);
     addMessage(s.id, 'ai', reply, { expression, revised: changed(interp), interp });
     db.prepare('UPDATE sessions SET current=?, overrides=?, live_scores=? WHERE id=?').run(JSON.stringify(after), JSON.stringify(overrides), JSON.stringify(live), s.id);
-    return { reply, expression, revised: changed(interp), proposal: after, liveScores: live, overrides, interp };
+
+    let autoLearned = [];
+    if (changed(interp) && llmEnabled()) {
+      const pbRow = db.prepare('SELECT name FROM pbs WHERE id=?').get(s.pb_id);
+      const msgs = db.prepare(`SELECT role, text FROM messages WHERE session_id=? AND role!='system' ORDER BY id`).all(s.id);
+      const fbRow = allFeedback(db, 'WHERE f.session_id=?', s.id)[0] || null;
+      const learned = await learnFromPbFeedback({
+        db, pbId: s.pb_id, pbName: pbRow?.name || 'PB', kase: k, market: m, client: c,
+        baseline: parse(s.baseline), finalProposal: after, feedback: fbRow, messages: msgs, products, trigger: 'revise',
+      });
+      autoLearned = learned.learned || [];
+    }
+    return { reply, expression, revised: changed(interp), proposal: after, liveScores: live, overrides, interp, blocked, autoLearned };
   }
 
   const readMarketView = (raw = {}) => {
@@ -341,7 +359,7 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     return { stance, up, down, reason };
   };
 
-  route('POST', '/api/sessions/:id/submit', ({ me, params, body }) => {
+  route('POST', '/api/sessions/:id/submit', async ({ me, params, body }) => {
     const s = getSession(Number(params[0]), me);
     if (s.status !== 'open') throw new HttpError(400, '이미 제출한 평가입니다');
     if (s.pb_id !== me.id) throw new HttpError(403, '본인 세션만 제출할 수 있습니다');
@@ -411,7 +429,18 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
       const after = pbPublic({ ...db.prepare('SELECT * FROM pbs WHERE id=?').get(pb.id), is_admin: me.is_admin });
       const vals = Object.values(scores);
       const total = Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 20);
-      return { total, scores: Object.fromEntries(Object.entries(scores).map(([k, v]) => [k, v * 20])), before, after };
+      let autoLearned = [];
+      if (llmEnabled()) {
+        const { market: m, client: c } = caseScene(k);
+        const fbSaved = allFeedback(db, 'WHERE f.session_id=?', s.id)[0];
+        const msgs = db.prepare(`SELECT role, text FROM messages WHERE session_id=? AND role!='system' ORDER BY id`).all(s.id);
+        const learned = await learnFromPbFeedback({
+          db, pbId: s.pb_id, pbName: me.name, kase: k, market: m, client: c,
+          baseline, finalProposal: final, feedback: fbSaved, messages: msgs, products, trigger: 'submit',
+        });
+        autoLearned = learned.learned || [];
+      }
+      return { total, scores: Object.fromEntries(Object.entries(scores).map(([k2, v]) => [k2, v * 20])), before, after, autoLearned };
     } catch (e) {
       db.exec('ROLLBACK');
       throw e;
@@ -542,11 +571,34 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     }
   });
 
-  route('POST', '/api/analysis/run', ({ me }) => {
+  route('POST', '/api/analysis/run', async ({ me }) => {
     requireAdmin(me);
     const rules = G.effectiveRules(db);
-    const cands = deriveCandidates({ feedback: allFeedback(db), markets: markets(), clients: clients(), products, thresholds, caseInfo, params: effectiveParams(rules), conflictNow: (id) => effectiveConflict(rules, id) });
-    return { found: cands.length, added: saveCandidates(db, cands) };
+    const fb = allFeedback(db);
+    const statCands = [
+      ...deriveCandidates({ feedback: fb, markets: markets(), clients: clients(), products, thresholds, caseInfo, params: effectiveParams(rules), conflictNow: (id) => effectiveConflict(rules, id) }),
+      ...deriveRejectionCandidates({ feedback: fb, caseTitle }),
+    ].map((c) => ({ ...c, source: 'stat' }));
+    const reflected = await reflectCompanyFeedback({ db, feedback: fb, products, cases: caseData, currentRules: rules, statCandidates: statCands });
+    const allCands = [...statCands, ...reflected.candidates];
+    for (const c of allCands) {
+      if (c.layer === 'company') {
+        c.impact = simulateCandidate({ candidate: c, cases: caseData, draftFor, currentRules: rules, feedbackList: fb });
+      }
+    }
+    return {
+      found: allCands.length,
+      added: saveCandidates(db, allCands),
+      statFound: statCands.length,
+      marketRulesFound: reflected.marketRulesFound,
+      llmFound: reflected.llmFound,
+      llmRan: reflected.llmRan,
+    };
+  });
+
+  route('GET', '/api/agent/metrics', ({ me }) => {
+    requireAdmin(me);
+    return { llm: llmEnabled(), ...computeMetrics(db), recentRuns: recentAgentRuns(db, { limit: 12 }) };
   });
 
   route('GET', '/api/review', ({ me }) => {
@@ -572,17 +624,36 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
     }
     if (row.status !== 'pending') throw new HttpError(400, '이미 결정된 후보입니다');
     if (body.decision === 'reject') {
+      const ev = parse(row.evidence, {});
       db.prepare(`UPDATE candidates SET status='rejected', decided_by=?, decided_at=? WHERE id=?`).run(me.name, now(), row.id);
+      if (ev.marketRuleIds?.length) {
+        const upd = db.prepare(`UPDATE market_rules SET status='반려' WHERE id=?`);
+        for (const mid of ev.marketRuleIds) upd.run(mid);
+      }
       return { status: 'rejected' };
     }
     if (body.decision !== 'approve') throw new HttpError(400, '결정 값이 올바르지 않습니다');
     const text = String(body.text || row.text).trim();
     return inTx(db, () => {
+      const rule = parse(row.rule);
+      const evidence = parse(row.evidence, {});
       const v = G.applyEdit(db, {
-        layer: row.layer, pbId: row.pb_id, op: 'add', text, category: row.category, rule: parse(row.rule),
-        note: `피드백 반영: ${row.category}`, author: me.name, evidence: parse(row.evidence),
+        layer: row.layer, pbId: row.pb_id, op: 'add', text, category: row.category, rule,
+        note: `피드백 반영: ${row.category}`, author: me.name, evidence, fingerprint: row.fingerprint,
       });
-      db.prepare(`UPDATE candidates SET status='approved', text=?, decided_by=?, decided_at=?, applied_version=?, item_id=? WHERE id=?`).run(text, me.name, now(), v.version, v.changes[0].id, row.id);
+      const itemId = v.changes[0].id;
+      db.prepare(`UPDATE candidates SET status='approved', text=?, decided_by=?, decided_at=?, applied_version=?, item_id=? WHERE id=?`).run(text, me.name, now(), v.version, itemId, row.id);
+      if (evidence.memoryDraft?.lesson) {
+        saveMemory(db, {
+          layer: row.layer, pbId: row.pb_id, itemId, fingerprint: row.fingerprint,
+          scope: evidence.memoryDraft.scope || { general: true }, lesson: evidence.memoryDraft.lesson,
+          patch: rule, feedbackIds: evidence.feedbackIds || [],
+        });
+      }
+      if (evidence.marketRuleIds?.length) {
+        const upd = db.prepare(`UPDATE market_rules SET status='승인' WHERE id=?`);
+        for (const mid of evidence.marketRuleIds) upd.run(mid);
+      }
       return { status: 'approved', version: v.version };
     });
   });
@@ -660,6 +731,7 @@ export function createApp({ dbFile = process.env.PB_DB || path.join(ROOT, 'data'
   registerV2({
     route, db, HttpError, caseOf, caseMeta, caseScene, clientView, sessionView, getSession, normalize, draftFor, addMessage, openSessionRow, chatTurn,
     products, markets, clients, caseData, paramTable, canSeeAnswers, isArchived, readJson,
+    learnFromPbFeedback, retrieveMemories, polishProposal, llmEnabled,
   });
 
   const publicDir = path.join(ROOT, 'public');
